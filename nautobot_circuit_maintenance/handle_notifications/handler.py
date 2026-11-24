@@ -2,6 +2,7 @@
 """Notifications jobs."""
 
 import datetime
+import importlib.metadata
 import uuid
 from typing import List, Optional
 
@@ -450,6 +451,9 @@ class HandleCircuitMaintenanceNotifications(Job):
     def run(self, dryrun=False, days_to_look_back=None, fetch_since=None) -> List[uuid.UUID]:
         """Fetch notifications, process them and update Circuit Maintenance accordingly."""
         self.logger.debug("Starting Handle Notifications job.")
+        self.logger.info(
+            "Using circuit-maintenance-parser version `%s`.", importlib.metadata.version("circuit-maintenance-parser")
+        )
 
         fetch_since_dt = None
         if fetch_since:
