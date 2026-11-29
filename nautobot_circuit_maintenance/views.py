@@ -6,6 +6,7 @@ import logging
 import google_auth_oauthlib
 from django.conf import settings
 from django.contrib import messages
+from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
@@ -21,10 +22,15 @@ from nautobot.apps.ui import (
 from nautobot.apps.views import (
     NautobotUIViewSet,
     ObjectBulkDestroyViewMixin,
+    ObjectBulkUpdateViewMixin,
+    ObjectChangeLogViewMixin,
+    ObjectDataComplianceViewMixin,
     ObjectDestroyViewMixin,
     ObjectDetailViewMixin,
+    ObjectEditViewMixin,
     ObjectListView,
     ObjectListViewMixin,
+    ObjectNotesViewMixin,
     ObjectView,
 )
 from nautobot.circuits.models import Circuit
@@ -322,8 +328,21 @@ class ParsedNotificationView(ObjectView):
     queryset = models.ParsedNotification.objects.all()
 
 
-class NotificationSourceUIViewSet(NautobotUIViewSet):
-    """UIViewSet for NotificationSource."""
+class NotificationSourceUIViewSet(
+    ObjectDetailViewMixin,
+    ObjectListViewMixin,
+    ObjectEditViewMixin,
+    ObjectBulkUpdateViewMixin,
+    ObjectChangeLogViewMixin,
+    ObjectNotesViewMixin,
+    ObjectDataComplianceViewMixin,
+):
+    """UIViewSet for NotificationSource.
+
+    Notification Sources are defined in `PLUGINS_CONFIG` and synced by `import_notification_sources()` on every
+    `post_migrate`, which deletes any source whose name isn't in the config. So the UI only views and edits them:
+    there are no delete, bulk delete, import, or bulk rename views, and `create` returns 404.
+    """
 
     bulk_update_form_class = forms.NotificationSourceBulkEditForm
     filterset_class = filters.NotificationSourceFilterSet
@@ -333,6 +352,10 @@ class NotificationSourceUIViewSet(NautobotUIViewSet):
     serializer_class = serializers.NotificationSourceSerializer
     table_class = tables.NotificationSourceTable
     action_buttons = ("edit", "export")
+
+    def create(self, request, *args, **kwargs):
+        """Notification Sources come from `PLUGINS_CONFIG`, so they can't be created from the UI."""
+        raise Http404
 
     object_detail_content = ObjectDetailContent(
         panels=(

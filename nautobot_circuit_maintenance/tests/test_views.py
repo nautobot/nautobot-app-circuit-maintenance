@@ -9,7 +9,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import ERROR, SUCCESS, get_messages
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from nautobot.circuits.models import Circuit, CircuitType, Provider
 from nautobot.core.testing import ModelViewTestCase, ViewTestCases
 from nautobot.extras.models import Status
@@ -276,6 +276,26 @@ class NotificationSourceTest(
     @skip("Not implemented yet.")
     def test_get_object_anonymous(self):
         pass
+
+    def test_create_view_returns_404(self):
+        """Notification Sources come from `PLUGINS_CONFIG`, so the add view is a 404 even with `add` permission."""
+        self.add_permissions("nautobot_circuit_maintenance.add_notificationsource")
+        count = NotificationSource.objects.count()
+        self.assertHttpStatus(self.client.get(self._get_url("add")), 404)
+        self.assertHttpStatus(self.client.post(self._get_url("add"), {"providers": []}), 404)
+        self.assertEqual(NotificationSource.objects.count(), count)
+
+    def test_no_delete_import_or_rename_views(self):
+        """Deleting, importing, or renaming a source would be undone or lost on the next `post_migrate`."""
+        instance = NotificationSource.objects.first()
+        for view_name, kwargs in (
+            ("delete", {"pk": instance.pk}),
+            ("bulk_delete", {}),
+            ("import", {}),
+            ("bulk_rename", {}),
+        ):
+            with self.subTest(view=view_name), self.assertRaises(NoReverseMatch):
+                reverse(self._get_base_url().format(view_name), kwargs=kwargs)
 
     @classmethod
     def setUpTestData(cls):
