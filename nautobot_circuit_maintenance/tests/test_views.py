@@ -200,7 +200,8 @@ class CircuitImpactTest(ViewTestCases.OrganizationalObjectViewTestCase):
     def test_list_objects_shows_maintenance(self):
         """The Circuit Impact list view includes the maintenance each impact belongs to."""
         self.add_permissions("nautobot_circuit_maintenance.view_circuitimpact")
-        response = self.client.get(self._get_url("list"))
+        # The list page loads its table rows in a follow-up HTMX request.
+        response = self.client.get(self._get_url("list"), headers={"HX-Request": "true"})
         self.assertContains(response, self.maintenance.get_absolute_url())
 
     def test_list_objects_with_constrained_permission(self):
