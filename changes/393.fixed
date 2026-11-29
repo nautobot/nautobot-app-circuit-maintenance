@@ -1,0 +1,1 @@
+Removed the Notification Source add, delete, import, and bulk rename views, since sources are managed in `PLUGINS_CONFIG` and the next migrate deletes any source that is not in it.
