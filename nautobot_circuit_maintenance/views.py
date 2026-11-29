@@ -348,7 +348,6 @@ class RawObjectFieldsPanel(ObjectFieldsPanel):
             try:
                 text = value.decode("utf-8", "strict")
             except UnicodeDecodeError as exc:
-                # Log warning as requested
                 logger.warning("Raw content was not able to be decoded with utf-8: %s", exc)
                 text = value.decode("utf-8", "replace")
 
@@ -391,27 +390,6 @@ class RawNotificationUIViewSet(
             ),
         )
     )
-
-    def get_extra_context(self, request, instance=None):
-        """Extend content of detailed view for RawNotification."""
-        context = super().get_extra_context(request, instance)
-        if self.action == "retrieve":
-            if instance.parsed:
-                parsed_notification = models.ParsedNotification.objects.filter(raw_notification=instance).last()
-            else:
-                parsed_notification = None
-            try:
-                if isinstance(instance.raw, bytes):
-                    raw_repr = instance.raw.decode("utf-8", "strict")
-                else:
-                    raw_repr = instance.raw.tobytes().decode("utf-8", "strict")
-            except UnicodeDecodeError as exc:
-                raw_repr = "Raw content was not able to be decoded with utf-8"
-                logger.warning("%s: %s", raw_repr, exc)
-
-            context.update({"parsed_notification": parsed_notification, "raw_repr": raw_repr})
-
-        return context
 
 
 class ParsedNotificationView(ObjectView):
