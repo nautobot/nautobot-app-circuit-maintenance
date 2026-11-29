@@ -344,6 +344,8 @@ class NotificationSourceUIViewSet(
     there are no delete, bulk delete, import, or bulk rename views, and `create` returns 404.
     """
 
+    # pylint: disable=abstract-method
+
     bulk_update_form_class = forms.NotificationSourceBulkEditForm
     filterset_class = filters.NotificationSourceFilterSet
     filterset_form_class = forms.NotificationSourceFilterSetForm
