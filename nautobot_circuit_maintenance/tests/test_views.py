@@ -51,6 +51,29 @@ class CircuitMaintenanceTest(ViewTestCases.PrimaryObjectViewTestCase):
     def test_queryset_to_csv(self):
         pass
 
+    def test_detail_shows_notifying_provider(self):
+        """The detail page names the Provider whose notification produced the maintenance."""
+        maintenance = CircuitMaintenance.objects.first()
+        provider = Provider.objects.create(name="Acme Telecom")
+        raw_notification = RawNotification.objects.create(
+            subject="Planned work",
+            provider=provider,
+            sender="noc@example.com",
+            source=NotificationSource.objects.create(name="notifying-provider-source"),
+            raw=b"Planned work",
+            stamp=datetime.now(timezone.utc),
+            parsed=True,
+        )
+        ParsedNotification.objects.create(maintenance=maintenance, raw_notification=raw_notification, json={})
+        self.add_permissions("nautobot_circuit_maintenance.view_circuitmaintenance", "circuits.view_provider")
+
+        response = self.client.get(maintenance.get_absolute_url())
+
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode(response.charset)
+        self.assertIn("Notifying Provider", content)
+        self.assertIn(provider.get_absolute_url(), content)
+
     @classmethod
     def setUpTestData(cls):
         """Setup environment for testing."""
@@ -588,6 +611,30 @@ class RawNotificationTest(
 
     def test_list_objects_with_constrained_permission(self):
         """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
+
+    def test_detail_links_parsed_notification_and_maintenance(self):
+        """The detail page links to the parsed notification and the maintenance it produced."""
+        raw_notification = RawNotification.objects.first()
+        raw_notification.parsed = True
+        raw_notification.save()
+        maintenance = CircuitMaintenance.objects.create(
+            name="UID-RAW-LINK", start_time="2026-01-01T00:00:00Z", end_time="2026-01-02T00:00:00Z"
+        )
+        parsed_notification = ParsedNotification.objects.create(
+            maintenance=maintenance, raw_notification=raw_notification, json={}
+        )
+        self.add_permissions(
+            "nautobot_circuit_maintenance.view_rawnotification",
+            "nautobot_circuit_maintenance.view_parsednotification",
+            "nautobot_circuit_maintenance.view_circuitmaintenance",
+        )
+
+        response = self.client.get(raw_notification.get_absolute_url())
+
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode(response.charset)
+        self.assertIn(parsed_notification.get_absolute_url(), content)
+        self.assertIn(maintenance.get_absolute_url(), content)
 
     @skip("Not implemented yet.")
     def test_has_advanced_tab(self):

@@ -228,6 +228,7 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
                 weight=100,
                 section=SectionChoices.LEFT_HALF,
                 fields="__all__",
+                additional_fields=["notifying_provider"],
             ),
             ObjectsTablePanel(
                 weight=200,
@@ -258,6 +259,7 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
                 select_related_fields=["raw_notification", "maintenance"],
                 order_by_fields=["-raw_notification__stamp"],
                 table_title="Notifications",
+                exclude_columns=["maintenance"],
                 show_table_config_button=None,
                 paginate=None,
                 # ParsedNotification is detail-only (no list view), so there is no list URL to link a badge to.
@@ -387,6 +389,19 @@ class RawNotificationUIViewSet(
                     "last_updated",
                     "raw",
                 ),
+            ),
+            ObjectsTablePanel(
+                section=SectionChoices.RIGHT_HALF,
+                weight=100,
+                table_class=tables.ParsedNotificationTable,
+                table_filter="raw_notification",
+                select_related_fields=["raw_notification", "maintenance"],
+                table_title="Parsed Notifications",
+                exclude_columns=["raw_notification_provider", "stamp", "json"],
+                show_table_config_button=None,
+                paginate=None,
+                # ParsedNotification is detail-only (no list view), so there is no list URL to link a badge to.
+                enable_related_link=False,
             ),
         )
     )

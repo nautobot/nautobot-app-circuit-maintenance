@@ -165,6 +165,7 @@ class ParsedNotificationTable(BaseTable):
     )
     raw_notification_provider = tables.Column(accessor="raw_notification__provider", verbose_name="Provider")
     stamp = tables.Column(accessor="raw_notification__stamp", verbose_name="Received")
+    maintenance = tables.Column(linkify=True)
     json = tables.Column()
 
     class Meta(BaseTable.Meta):
@@ -176,6 +177,7 @@ class ParsedNotificationTable(BaseTable):
             "raw_notification_subject",
             "raw_notification_provider",
             "stamp",
+            "maintenance",
             "json",
         )
         default_columns = fields
