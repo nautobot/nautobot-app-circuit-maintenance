@@ -139,7 +139,8 @@ class NoteBulkEditForm(NautobotBulkEditForm, TagsBulkEditFormMixin):
     comment = forms.CharField(max_length=200, required=False)
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
-        nullable_fields = ["level"]
+        # `level` can't be blank on the model, so offering "Set null" would only fail the bulk-edit job.
+        nullable_fields = []
 
 
 class NoteFilterForm(NautobotFilterForm):

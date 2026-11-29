@@ -263,6 +263,15 @@ class NoteTest(ViewTestCases.OrganizationalObjectViewTestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("level", form.errors)
 
+    def test_bulk_edit_form_only_nulls_blankable_fields(self):
+        """Every "Set null" field must allow a blank value, or the bulk-edit job fails on `full_clean()`."""
+        form = NoteBulkEditForm(Note, {"pk": list(Note.objects.values_list("pk", flat=True))})
+        for field_name in form.nullable_fields:
+            model_field = Note._meta.get_field(field_name)
+            with self.subTest(field=field_name):
+                self.assertTrue(model_field.null or model_field.blank)
+        self.assertNotIn("level", form.nullable_fields)
+
 
 class NotificationSourceTest(
     ViewTestCases.GetObjectViewTestCase,
