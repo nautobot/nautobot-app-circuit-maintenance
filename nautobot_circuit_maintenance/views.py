@@ -9,6 +9,7 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
+from nautobot.apps.templatetags import pre_tag
 from nautobot.apps.ui import (
     Button,
     ButtonColorChoices,
@@ -29,7 +30,6 @@ from nautobot.apps.views import (
 )
 from nautobot.circuits.models import Circuit
 from nautobot.circuits.tables import ProviderTable
-from nautobot.core.templatetags import helpers
 from rest_framework.decorators import action
 
 from nautobot_circuit_maintenance import filters, forms, models, tables
@@ -236,7 +236,7 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
                 table_attribute="circuitimpact_set",
                 related_field_name="maintenance",
                 table_title="Circuits",
-                exclude_columns=["actions", "dynamic_groups"],
+                exclude_columns=["actions", "dynamic_groups", "maintenance"],
                 paginate=None,
                 show_table_config_button=None,
             ),
@@ -335,6 +335,8 @@ class RawObjectFieldsPanel(ObjectFieldsPanel):
         # Normalize to bytes
         if isinstance(value, memoryview):
             value = value.tobytes()
+        elif isinstance(value, str):
+            value = value.encode("utf-8")
         elif not isinstance(value, (bytes, bytearray)):
             try:
                 value = bytes(value or b"")
@@ -350,7 +352,7 @@ class RawObjectFieldsPanel(ObjectFieldsPanel):
                 logger.warning("Raw content was not able to be decoded with utf-8: %s", exc)
                 text = value.decode("utf-8", "replace")
 
-        return helpers.pre_tag(text)
+        return pre_tag(text)
 
 
 class RawNotificationUIViewSet(
