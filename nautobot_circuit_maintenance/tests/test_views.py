@@ -317,7 +317,7 @@ class NotificationSourceTest(
         mock_test_authentication.return_value = True, "Test OK"
 
         # Adding test to user to run Validate
-        obj_perm = ObjectPermission(name="Test permission", actions=["view"])
+        obj_perm = ObjectPermission(name="Test permission", actions=["view", "change"])
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ContentType.objects.get_for_model(self.model))
@@ -334,7 +334,10 @@ class NotificationSourceTest(
     def test_validate_view_ignores_unsafe_return_url(self, mock_test_authentication):
         """An off-site `return_url` must not be followed; the validate view renders the page instead."""
         mock_test_authentication.return_value = True, "Test OK"
-        self.add_permissions("nautobot_circuit_maintenance.view_notificationsource")
+        self.add_permissions(
+            "nautobot_circuit_maintenance.view_notificationsource",
+            "nautobot_circuit_maintenance.change_notificationsource",
+        )
         source = NotificationSource.objects.get(name=self.SOURCE_1["name"])
         url = reverse("plugins:nautobot_circuit_maintenance:notificationsource_validate", kwargs={"pk": source.pk})
 
@@ -347,7 +350,10 @@ class NotificationSourceTest(
     def test_validate_view_follows_safe_return_url(self, mock_test_authentication):
         """A same-site `return_url` is still followed."""
         mock_test_authentication.return_value = True, "Test OK"
-        self.add_permissions("nautobot_circuit_maintenance.view_notificationsource")
+        self.add_permissions(
+            "nautobot_circuit_maintenance.view_notificationsource",
+            "nautobot_circuit_maintenance.change_notificationsource",
+        )
         source = NotificationSource.objects.get(name=self.SOURCE_1["name"])
         url = reverse("plugins:nautobot_circuit_maintenance:notificationsource_validate", kwargs={"pk": source.pk})
 
@@ -360,7 +366,7 @@ class NotificationSourceTest(
         mock_test_authentication.return_value = False, "Some error"
 
         # Adding test to user to run Validate
-        obj_perm = ObjectPermission(name="Test permission", actions=["view"])
+        obj_perm = ObjectPermission(name="Test permission", actions=["view", "change"])
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ContentType.objects.get_for_model(self.model))
