@@ -1,0 +1,1 @@
+Fixed the Google OAuth callback failing with a server error after authorization instead of returning to the Notification Source validation page.

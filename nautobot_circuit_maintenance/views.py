@@ -6,7 +6,8 @@ import logging
 import google_auth_oauthlib
 from django.conf import settings
 from django.contrib import messages
-from django.shortcuts import redirect
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
 from nautobot.apps.ui import (
@@ -29,6 +30,7 @@ from nautobot.apps.views import (
 )
 from nautobot.circuits.models import Circuit
 from nautobot.circuits.tables import ProviderTable
+from oauthlib.oauth2.rfc6749.errors import OAuth2Error
 from rest_framework.decorators import action
 
 from nautobot_circuit_maintenance import filters, forms, models, tables
@@ -367,7 +369,7 @@ class NotificationSourceUIViewSet(NautobotUIViewSet):
                 icon="mdi-shield-check",
                 color=ButtonColorChoices.BLUE,
                 link_name="plugins:nautobot_circuit_maintenance:notificationsource_validate",
-                required_permissions=["nautobot_circuit_maintenance.view_notificationsource"],
+                required_permissions=["nautobot_circuit_maintenance.change_notificationsource"],
             ),
         ),
     )
@@ -400,10 +402,14 @@ class NotificationSourceUIViewSet(NautobotUIViewSet):
         methods=["get"],
         url_path="validate",
         url_name="validate",
-        custom_view_base_action="view",
+        custom_view_base_action="change",
     )
     def validate_source(self, request, pk=None):  # pylint: disable=unused-argument
-        """Validate NotificationSource authentication and report the result as a message on the return page."""
+        """Validate NotificationSource authentication and report the result as a message on the return page.
+
+        Validating can refresh or clear the stored OAuth token and can start the Google authorization flow, which
+        replaces it, so this action requires `change` permission on the Notification Source.
+        """
         instance = self.get_object()
         return_url = self.get_return_url(request, instance)
 
@@ -431,14 +437,20 @@ class NotificationSourceUIViewSet(NautobotUIViewSet):
         return redirect(return_url)
 
 
+@login_required
 def google_authorize(request, name):
-    """View to start the Google OAuth authorization flow."""
-    # Create flow instance to manage the OAuth 2.0 Authorization Grant Flow steps.
-    notification_source = models.NotificationSource.objects.get(name=name)
+    """View to start the Google OAuth authorization flow.
+
+    Completing the flow replaces the source's stored credentials, so it requires `change` permission on the
+    Notification Source. Sources the user cannot change return 404, which also avoids revealing source names.
+    """
+    notification_source = get_object_or_404(
+        models.NotificationSource.objects.restrict(request.user, "change"), name=name
+    )
     source = Source.init(name=notification_source.name)
     request.session["CLIENT_SECRETS_FILE"] = source.credentials_file
     request.session["SCOPES"] = source.SCOPES + source.extra_scopes
-    request.session["SOURCE_NAME"] = name
+    request.session["SOURCE_NAME"] = notification_source.name
 
     # Create flow instance to manage the OAuth 2.0 Authorization Grant Flow steps.
     flow = google_auth_oauthlib.flow.Flow.from_client_secrets_file(
@@ -474,40 +486,45 @@ def google_authorize(request, name):
     return redirect(authorization_url)
 
 
+@login_required
 def google_oauth2callback(request):
-    """View to receive the callback from Google OAuth authorization flow."""
-    # Specify the state when creating the flow in the callback so that it can
-    # verified in the authorization server response.
-    state = request.session.get("state")
-    flow = google_auth_oauthlib.flow.Flow.from_client_secrets_file(
-        request.session.get("CLIENT_SECRETS_FILE"), scopes=request.session.get("SCOPES"), state=state
+    """View to receive the callback from Google OAuth authorization flow and store the resulting credentials."""
+    # The flow parameters are single-use, so remove them from the session. Replay protection comes from the OAuth
+    # `state` check in `fetch_token`; popping only stops leftover values from being reused after a completed flow.
+    source_name = request.session.pop("SOURCE_NAME", None)
+    client_secrets_file = request.session.pop("CLIENT_SECRETS_FILE", None)
+    scopes = request.session.pop("SCOPES", None)
+    state = request.session.pop("state", None)
+    if not (source_name and client_secrets_file and state):
+        messages.error(
+            request, "Google authorization was not started from Nautobot. Start it again from the Notification Source."
+        )
+        return redirect("plugins:nautobot_circuit_maintenance:notificationsource_list")
+
+    # Re-check permission when saving rather than trusting that the authorize step was allowed.
+    notification_source = get_object_or_404(
+        models.NotificationSource.objects.restrict(request.user, "change"), name=source_name
     )
 
+    # Specify the state when creating the flow in the callback so that it can be
+    # verified in the authorization server response.
+    flow = google_auth_oauthlib.flow.Flow.from_client_secrets_file(client_secrets_file, scopes=scopes, state=state)
     flow.redirect_uri = (
         request.scheme
         + "://"
         + request.get_host()
         + reverse("plugins:nautobot_circuit_maintenance:google_oauth2callback")
     )
-    # Use the authorization server's response to fetch the OAuth 2.0 tokens.
-    authorization_response = request.build_absolute_uri()
-
-    flow.fetch_token(authorization_response=authorization_response)
-
-    # Store credentials in the session.
-    credentials = flow.credentials
-    source_name = request.session.get("SOURCE_NAME")
-
+    # Use the authorization server's response to fetch the OAuth 2.0 tokens. This also rejects a mismatched `state`
+    # and an authorization the user cancelled or denied on Google's consent page.
     try:
-        notification_source = models.NotificationSource.objects.get(name=source_name)
-        notification_source.token = credentials
-        notification_source.save()
-    except models.NotificationSource.DoesNotExist:
-        logger.warning("Google OAuth callback for %s is not matching any existing NotificationSource", source_name)
+        flow.fetch_token(authorization_response=request.build_absolute_uri())
+    except OAuth2Error as exc:
+        logger.warning("Google authorization for %s failed: %s", notification_source.name, exc)
+        messages.error(request, f"Google authorization failed: {exc.description or exc.error}")
+        return redirect(notification_source.get_absolute_url())
 
-    return redirect(
-        reverse(
-            "plugins:nautobot_circuit_maintenance:notificationsource_validate",
-            kwargs={"name": source_name},
-        )
-    )
+    notification_source.token = flow.credentials
+    notification_source.save()
+
+    return redirect("plugins:nautobot_circuit_maintenance:notificationsource_validate", pk=notification_source.pk)
