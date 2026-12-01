@@ -15,7 +15,7 @@ This document describes all new features and changes in the release. The format 
 
 ### Security
 
-- Fixed missing authentication and authorization on the Google OAuth views, which let any visitor, including unauthenticated ones, replace the stored credentials of a Gmail OAuth Notification Source with those of a Google account they control; connecting a Google account, and running the Notification Source "Validate Authentication" action (which can refresh, clear or replace the stored token), now require permission to change that Notification Source.
+- [GHSA-8wcv-mh94-54x3](https://github.com/nautobot/nautobot-app-circuit-maintenance/security/advisories/GHSA-8wcv-mh94-54x3) - Fixed missing authentication and authorization on the Google OAuth views, which let any visitor, including unauthenticated ones, replace the stored credentials of a Gmail OAuth Notification Source with those of a Google account they control; connecting a Google account, and running the Notification Source "Validate Authentication" action (which can refresh, clear or replace the stored token), now require permission to change that Notification Source.
 
 ### Fixed
 
