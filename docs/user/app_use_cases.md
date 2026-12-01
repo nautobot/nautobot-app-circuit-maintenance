@@ -122,7 +122,7 @@ To create a [Service Account](https://support.google.com/a/answer/7378726?hl=en)
 To create an [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2/web-server) integration:
 
 3. Still under **APIs and Services**, in **Credentials**, create a new **OAuth client ID** selecting the **Web application** application type.
-4. Under **Authorized redirect URIs** add the location where your Nautobot server is listening plus `plugins/circuit-maintenance/source/google_oauth2callback/`. For instance: `http://localhost:8080/plugins/circuit-maintenance/source/google_oauth2callback/`
+4. Under **Authorized redirect URIs** add the location where your Nautobot server is listening plus `plugins/circuit-maintenance/notification-sources/google_oauth2callback/`. For instance: `http://localhost:8080/plugins/circuit-maintenance/notification-sources/google_oauth2callback/`
 5. Save the credentials file generated to be used when configuring Nautobot Sources.
 
 !!! note
@@ -242,7 +242,7 @@ Attributes:
 - End time: defined end time of the maintenance work.
 - Ack: boolean to show if the maintenance has been properly handled by the operator.
 - Circuits: list of circuits and its specific impact linked to this maintenance.
-- Notes: list of internal notes linked to this maintenance.
+- Notes: Nautobot notes attached to this maintenance, shown on its **Notes** tab. The notification job adds a note when a notice references a circuit ID that is not in Nautobot.
 - Notifications: list of all the parsed notifications that have been processed for this maintenance.
 
 ![Circuit Maintenance Job](../images/circuit_maintenance_dark.png#only-dark){ .on-glb }

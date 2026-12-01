@@ -25,7 +25,6 @@ from .choices import CircuitMaintenanceStatusChoices
 from .models import (
     CircuitImpact,
     CircuitMaintenance,
-    Note,
     NotificationSource,
     RawNotification,
 )
@@ -117,44 +116,6 @@ class CircuitMaintenanceBulkEditForm(TagsBulkEditFormMixin, NautobotBulkEditForm
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
         nullable_fields = ["description"]
-
-
-class NoteForm(NautobotModelForm):
-    """Form for creating new maintenance note."""
-
-    class Meta:  # noqa: D106 "Missing docstring in public nested class"
-        """Metaclass attributes for NoteForm."""
-
-        model = Note
-        fields = "__all__"
-        widgets = {"maintenance": forms.HiddenInput()}
-
-
-class NoteBulkEditForm(NautobotBulkEditForm, TagsBulkEditFormMixin):
-    """Form for bulk editing Notes."""
-
-    pk = forms.ModelMultipleChoiceField(queryset=Note.objects.all(), widget=forms.MultipleHiddenInput)
-    title = forms.CharField(max_length=200)
-    level = forms.CharField(max_length=50, required=False)
-    comment = forms.CharField(max_length=200)
-
-    class Meta:  # noqa: D106 "Missing docstring in public nested class"
-        nullable_fields = ["level"]
-
-
-class NoteFilterForm(NautobotFilterForm):
-    """Filter Form for creating new maintenance note."""
-
-    model = Note
-    q = forms.CharField(required=False, label="Search")
-    maintenance = DynamicModelMultipleChoiceField(
-        queryset=CircuitMaintenance.objects.all(),
-        to_field_name="pk",
-        required=False,
-    )
-    title = forms.CharField(max_length=200)
-    level = forms.CharField(max_length=50, required=False)
-    comment = forms.CharField(max_length=200)
 
 
 class RawNotificationFilterForm(NautobotFilterForm):

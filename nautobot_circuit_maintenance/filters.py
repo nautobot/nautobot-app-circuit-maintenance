@@ -6,7 +6,7 @@ import django_filters
 from nautobot.apps.filters import NaturalKeyOrPKMultipleChoiceFilter, NautobotFilterSet, SearchFilter
 from nautobot.circuits.models import Circuit, Provider
 
-from .models import CircuitImpact, CircuitMaintenance, Note, NotificationSource, ParsedNotification, RawNotification
+from .models import CircuitImpact, CircuitMaintenance, NotificationSource, ParsedNotification, RawNotification
 
 logger = logging.getLogger(__name__)
 
@@ -61,27 +61,6 @@ class CircuitImpactFilterSet(NautobotFilterSet):
         """Meta class attributes for CircuitImpactFilterSet."""
 
         model = CircuitImpact
-        fields = "__all__"
-
-
-class NoteFilterSet(NautobotFilterSet):
-    """Filter capabilities for Note instances."""
-
-    q = SearchFilter(
-        filter_predicates={"title": "icontains"},
-    )
-
-    maintenance = NaturalKeyOrPKMultipleChoiceFilter(
-        field_name="maintenance",
-        queryset=CircuitMaintenance.objects.all(),
-        to_field_name="name",
-        label="CircuitMaintenance",
-    )
-
-    class Meta:
-        """Meta class attributes for NoteFilterSet."""
-
-        model = Note
         fields = "__all__"
 
 

@@ -10,24 +10,25 @@ from . import views
 app_name = "nautobot_circuit_maintenance"
 
 router = NautobotUIViewSetRouter()
-router.register("impact", views.CircuitImpactUIViewSet)
-router.register("maintenance", views.CircuitMaintenanceUIViewSet)
-router.register("note", views.NoteUIViewSet)
-router.register("rawnotification", views.RawNotificationUIViewSet)
-router.register("source", views.NotificationSourceUIViewSet)
+router.register("circuit-impacts", views.CircuitImpactUIViewSet)
+router.register("circuit-maintenances", views.CircuitMaintenanceUIViewSet)
+router.register("raw-notifications", views.RawNotificationUIViewSet)
+router.register("notification-sources", views.NotificationSourceUIViewSet)
 
 urlpatterns = [
     # Overview
-    path("maintenance/overview/", views.CircuitMaintenanceOverview.as_view(), name="circuitmaintenance_overview"),
+    path(
+        "circuit-maintenances/overview/", views.CircuitMaintenanceOverview.as_view(), name="circuitmaintenance_overview"
+    ),
     # Parsed Notification
     path(
-        "parsednotification/<uuid:pk>/",
+        "parsed-notifications/<uuid:pk>/",
         views.ParsedNotificationView.as_view(),
         name="parsednotification",
     ),
     # Notification Source
-    path("source/google_authorize/<str:name>/", views.google_authorize, name="google_authorize"),
-    path("source/google_oauth2callback/", views.google_oauth2callback, name="google_oauth2callback"),
+    path("notification-sources/google_authorize/<str:name>/", views.google_authorize, name="google_authorize"),
+    path("notification-sources/google_oauth2callback/", views.google_oauth2callback, name="google_oauth2callback"),
     path("docs/", RedirectView.as_view(url=static("nautobot_circuit_maintenance/docs/index.html")), name="docs"),
 ]
 

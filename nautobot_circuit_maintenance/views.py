@@ -228,7 +228,6 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
         if instance is None:
             return {}
 
-        maintenance_note = models.Note.objects.filter(maintenance=instance)
         circuits = models.CircuitImpact.objects.filter(maintenance=instance)
         parsednotification = models.ParsedNotification.objects.filter(maintenance=instance).order_by(
             "-raw_notification__stamp"
@@ -236,7 +235,6 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
 
         return {
             "circuits": circuits,
-            "maintenance_note": maintenance_note,
             "parsednotification": parsednotification,
         }
 
@@ -263,19 +261,6 @@ class CircuitImpactUIViewSet(NautobotUIViewSet):
     queryset = models.CircuitImpact.objects.all()
     serializer_class = serializers.CircuitImpactSerializer
     table_class = tables.CircuitImpactTable
-    action_buttons = ("add", "export")
-
-
-class NoteUIViewSet(NautobotUIViewSet):
-    """UIViewSet for Note."""
-
-    bulk_update_form_class = forms.NoteBulkEditForm
-    filterset_class = filters.NoteFilterSet
-    filterset_form_class = forms.NoteFilterForm
-    form_class = forms.NoteForm
-    queryset = models.Note.objects.all()
-    serializer_class = serializers.NoteSerializer
-    table_class = tables.NoteTable
     action_buttons = ("add", "export")
 
 

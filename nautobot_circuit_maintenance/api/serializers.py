@@ -38,16 +38,6 @@ class RawNotificationSerializer(NautobotModelSerializer):
         fields = "__all__"
 
 
-class NoteSerializer(NautobotModelSerializer):
-    """Serializer for API."""
-
-    class Meta:
-        """Meta class for MaintenanceNoteSerializer."""
-
-        model = models.Note
-        fields = "__all__"
-
-
 class NotificationSourceSerializer(NautobotModelSerializer):
     """Serializer for NotificationSource records."""
 
