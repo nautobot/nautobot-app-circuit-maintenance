@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
+from nautobot.apps.templatetags import pre_tag
 from nautobot.apps.ui import (
     Button,
     ButtonColorChoices,
@@ -223,22 +224,51 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
     table_class = tables.CircuitMaintenanceTable
     action_buttons = ("add", "export")
 
-    def get_extra_context(self, request, instance=None):
-        """Extend content of detailed view for Circuit Maintenance."""
-        if instance is None:
-            return {}
-
-        maintenance_note = models.Note.objects.filter(maintenance=instance)
-        circuits = models.CircuitImpact.objects.filter(maintenance=instance)
-        parsednotification = models.ParsedNotification.objects.filter(maintenance=instance).order_by(
-            "-raw_notification__stamp"
-        )
-
-        return {
-            "circuits": circuits,
-            "maintenance_note": maintenance_note,
-            "parsednotification": parsednotification,
-        }
+    object_detail_content = ObjectDetailContent(
+        panels=(
+            ObjectFieldsPanel(
+                weight=100,
+                section=SectionChoices.LEFT_HALF,
+                fields="__all__",
+                additional_fields=["notifying_provider"],
+            ),
+            ObjectsTablePanel(
+                weight=200,
+                section=SectionChoices.FULL_WIDTH,
+                table_class=tables.CircuitImpactTable,
+                table_attribute="circuitimpact_set",
+                related_field_name="maintenance",
+                table_title="Circuits",
+                exclude_columns=["actions", "dynamic_groups", "maintenance"],
+                paginate=None,
+                show_table_config_button=None,
+            ),
+            ObjectsTablePanel(
+                weight=300,
+                section=SectionChoices.FULL_WIDTH,
+                table_class=tables.NoteTable,
+                table_attribute="note_set",
+                related_field_name="maintenance",
+                exclude_columns=["actions", "dynamic_groups"],
+                paginate=None,
+                show_table_config_button=None,
+            ),
+            ObjectsTablePanel(
+                section=SectionChoices.FULL_WIDTH,
+                weight=400,
+                table_class=tables.ParsedNotificationTable,
+                table_filter="maintenance",
+                select_related_fields=["raw_notification", "maintenance"],
+                order_by_fields=["-raw_notification__stamp"],
+                table_title="Notifications",
+                exclude_columns=["maintenance"],
+                show_table_config_button=None,
+                paginate=None,
+                # ParsedNotification is detail-only (no list view), so there is no list URL to link a badge to.
+                enable_related_link=False,
+            ),
+        ),
+    )
 
     @action(detail=False, methods=["get"], url_path="job", url_name="job")
     def run_job(self, request):
@@ -265,6 +295,16 @@ class CircuitImpactUIViewSet(NautobotUIViewSet):
     table_class = tables.CircuitImpactTable
     action_buttons = ("add", "export")
 
+    object_detail_content = ObjectDetailContent(
+        panels=(
+            ObjectFieldsPanel(
+                weight=100,
+                section=SectionChoices.LEFT_HALF,
+                fields="__all__",
+            ),
+        )
+    )
+
 
 class NoteUIViewSet(NautobotUIViewSet):
     """UIViewSet for Note."""
@@ -277,6 +317,45 @@ class NoteUIViewSet(NautobotUIViewSet):
     serializer_class = serializers.NoteSerializer
     table_class = tables.NoteTable
     action_buttons = ("add", "export")
+
+    object_detail_content = ObjectDetailContent(
+        panels=(
+            ObjectFieldsPanel(
+                weight=100,
+                section=SectionChoices.LEFT_HALF,
+                fields="__all__",
+            ),
+        )
+    )
+
+
+class RawObjectFieldsPanel(ObjectFieldsPanel):
+    """Panel for displaying decoded raw binary fields."""
+
+    def render_value(self, key, value, context):
+        """Render raw field as preformatted text."""
+        if key != "raw":
+            return super().render_value(key, value, context)
+        # Normalize to bytes
+        if isinstance(value, memoryview):
+            value = value.tobytes()
+        elif isinstance(value, str):
+            value = value.encode("utf-8")
+        elif not isinstance(value, (bytes, bytearray)):
+            try:
+                value = bytes(value or b"")
+            except (TypeError, ValueError):
+                value = b""
+
+        text = ""
+        if value:
+            try:
+                text = value.decode("utf-8", "strict")
+            except UnicodeDecodeError as exc:
+                logger.warning("Raw content was not able to be decoded with utf-8: %s", exc)
+                text = value.decode("utf-8", "replace")
+
+        return pre_tag(text)
 
 
 class RawNotificationUIViewSet(
@@ -296,26 +375,38 @@ class RawNotificationUIViewSet(
     table_class = tables.RawNotificationTable
     action_buttons = ("export",)
 
-    def get_extra_context(self, request, instance=None):
-        """Extend content of detailed view for RawNotification."""
-        context = super().get_extra_context(request, instance)
-        if self.action == "retrieve":
-            if instance.parsed:
-                parsed_notification = models.ParsedNotification.objects.filter(raw_notification=instance).last()
-            else:
-                parsed_notification = None
-            try:
-                if isinstance(instance.raw, bytes):
-                    raw_repr = instance.raw.decode("utf-8", "strict")
-                else:
-                    raw_repr = instance.raw.tobytes().decode("utf-8", "strict")
-            except UnicodeDecodeError as exc:
-                raw_repr = "Raw content was not able to be decoded with utf-8"
-                logger.warning("%s: %s", raw_repr, exc)
-
-            context.update({"parsed_notification": parsed_notification, "raw_repr": raw_repr})
-
-        return context
+    object_detail_content = ObjectDetailContent(
+        panels=(
+            RawObjectFieldsPanel(
+                section=SectionChoices.LEFT_HALF,
+                label="Raw Notification",
+                weight=100,
+                fields=(
+                    "subject",
+                    "provider",
+                    "sender",
+                    "source",
+                    "parsed",
+                    "stamp",
+                    "last_updated",
+                    "raw",
+                ),
+            ),
+            ObjectsTablePanel(
+                section=SectionChoices.RIGHT_HALF,
+                weight=100,
+                table_class=tables.ParsedNotificationTable,
+                table_filter="raw_notification",
+                select_related_fields=["raw_notification", "maintenance"],
+                table_title="Parsed Notifications",
+                exclude_columns=["raw_notification_provider", "stamp", "json"],
+                show_table_config_button=None,
+                paginate=None,
+                # ParsedNotification is detail-only (no list view), so there is no list URL to link a badge to.
+                enable_related_link=False,
+            ),
+        )
+    )
 
 
 class ParsedNotificationView(ObjectView):
