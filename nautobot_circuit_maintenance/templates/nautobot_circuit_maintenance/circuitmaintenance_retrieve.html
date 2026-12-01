@@ -1,20 +1,20 @@
-{% extends 'generic/object_detail.html' %}
+{% extends "generic/object_retrieve.html" %}
 {% load helpers %}
 
 {% block masthead %}
-    <h1>Maintenance ID: {% block title %}{{ object }}{% endblock %}</h1>
+    <h1>Maintenance ID: {% block title %}{{ object }}{% endblock title %}</h1>
 {% endblock masthead %}
 
 {% block content_left_page %}
-    <div class="panel panel-default">
-        <div class="panel-heading">
+    <div class="card">
+        <div class="card-header">
             <strong>Info</strong>
         </div>
-        <table class="table table-hover panel-body attr-table">
+        <table class="table table-hover card-body attr-table">
             <tr>
                 <td>Name</td>
                 <td>
-                    <span class="">{{ object.name }}</span>
+                    <span>{{ object.name }}</span>
                 </td>
             </tr>
             <tr>
@@ -48,13 +48,13 @@
                 {% endwith %}
         </table>
     </div>
-{% endblock %}
+{% endblock content_left_page %}
 
 {% block content_full_width_page %}
-    <div class="panel panel-default">
-        <div class="panel-heading">
+    <div class="card">
+        <div class="card-header">
             <strong>Circuits</strong>
-            <div class="pull-right noprint">
+            <div class="float-end d-print-none">
             {% if perms.nautobot_circuit_maintenance.add_circuitmaintenance %}
                 <a href="{% url 'plugins:nautobot_circuit_maintenance:circuitimpact_add' %}?maintenance={{ object.id }}&return_url={{ object.get_absolute_url }}" >
                     <span class="mdi mdi-plus" aria-hidden="true"></span> Add
@@ -63,11 +63,11 @@
             </div>
         </div>
         {% if not circuits %}
-        <div class="panel-body">
-            <span class="text-muted">None</span>
+        <div class="card-body">
+            <span class="text-secondary">None</span>
         </div>
         {% else %}
-        <table class="table table-hover panel-body">
+        <table class="table table-hover card-body">
             <tbody>
                 <tr>
                     <th>ID</th>
@@ -95,7 +95,7 @@
                     </td>
                     <td>
                         {% if circuit.circuit.status %}
-                            <span class="label" style="color: {{circuit.circuit.get_status_color}}; background-color: #{{circuit.circuit.get_status_color}}">{{ circuit.circuit.get_status_display }}</span>
+                            <span class="label" style="color: {{ circuit.circuit.get_status_color }}; background-color: #{{ circuit.circuit.get_status_color }}">{{ circuit.circuit.get_status_display }}</span>
                         {% endif %}
                     </td>
                     <td>
@@ -126,16 +126,16 @@
         {% endif %}
     </div>
 
-    <div class="panel panel-default">
-        <div class="panel-heading">
+    <div class="card">
+        <div class="card-header">
             <strong>Notifications</strong>
         </div>
         {% if not parsednotification %}
-        <div class="panel-body">
-            <span class="text-muted">None</span>
+        <div class="card-body">
+            <span class="text-secondary">None</span>
         </div>
         {% else %}
-        <table class="table table-hover panel-body">
+        <table class="table table-hover card-body">
             <tbody>
                 <tr>
                     <th>Subject</th>
@@ -160,4 +160,4 @@
         </table>
         {% endif %}
     </div>
-{% endblock %}
+{% endblock content_full_width_page %}

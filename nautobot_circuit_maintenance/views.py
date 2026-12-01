@@ -5,22 +5,42 @@ import logging
 
 import google_auth_oauthlib
 from django.conf import settings
-from django.shortcuts import redirect
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
-from nautobot.apps.views import NautobotUIViewSet
-from nautobot.circuits.models import Circuit, Provider
-from nautobot.core.views import generic
+from nautobot.apps.ui import (
+    Button,
+    ButtonColorChoices,
+    KeyValueTablePanel,
+    ObjectDetailContent,
+    ObjectFieldsPanel,
+    ObjectsTablePanel,
+    SectionChoices,
+)
+from nautobot.apps.views import (
+    NautobotUIViewSet,
+    ObjectBulkDestroyViewMixin,
+    ObjectDestroyViewMixin,
+    ObjectDetailViewMixin,
+    ObjectListView,
+    ObjectListViewMixin,
+    ObjectView,
+)
+from nautobot.circuits.models import Circuit
+from nautobot.circuits.tables import ProviderTable
+from oauthlib.oauth2.rfc6749.errors import OAuth2Error
+from rest_framework.decorators import action
 
 from nautobot_circuit_maintenance import filters, forms, models, tables
 from nautobot_circuit_maintenance.api import serializers
 from nautobot_circuit_maintenance.handle_notifications.sources import RedirectAuthorize, Source
-from nautobot_circuit_maintenance.models import CircuitMaintenance
 
 logger = logging.getLogger(__name__)
 
 
-class CircuitMaintenanceOverview(generic.ObjectListView):  # pylint: disable=too-many-locals
+class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-locals
     """View for an overview dashboard of summary view.
 
     This view provides a summary about the environment of circuit maintenances that have been recorded. Getting stats
@@ -56,7 +76,7 @@ class CircuitMaintenanceOverview(generic.ObjectListView):  # pylint: disable=too
             duration = ckt_maint.end_time - ckt_maint.start_time
             total_duration_in_minutes += round(duration.total_seconds() / 60.0, 0)
 
-        circuit_maint_count = CircuitMaintenance.objects.count()
+        circuit_maint_count = models.CircuitMaintenance.objects.count()
 
         # Check for a greater than 0 number of maintenance objects
         if circuit_maint_count > 0:
@@ -178,7 +198,7 @@ class CircuitMaintenanceOverview(generic.ObjectListView):  # pylint: disable=too
         Returns:
             float: Average maintenances per month
         """
-        ordered_ckt_maintenance = CircuitMaintenance.objects.order_by("start_time")
+        ordered_ckt_maintenance = models.CircuitMaintenance.objects.order_by("start_time")
         if ordered_ckt_maintenance.count() < 2:
             return 0
 
@@ -192,19 +212,22 @@ class CircuitMaintenanceOverview(generic.ObjectListView):  # pylint: disable=too
 
 
 class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
-    """Circuit Maintenance Class."""
+    """UIViewSet for CircuitMaintenance."""
 
-    queryset = models.CircuitMaintenance.objects.order_by("-start_time")
-    table_class = tables.CircuitMaintenanceTable
+    bulk_update_form_class = forms.CircuitMaintenanceBulkEditForm
     filterset_class = filters.CircuitMaintenanceFilterSet
     filterset_form_class = forms.CircuitMaintenanceFilterForm
-    action_buttons = ("add", "export")
     form_class = forms.CircuitMaintenanceForm
-    bulk_update_form_class = forms.CircuitMaintenanceBulkEditForm
+    queryset = models.CircuitMaintenance.objects.order_by("-start_time")
     serializer_class = serializers.CircuitMaintenanceSerializer
+    table_class = tables.CircuitMaintenanceTable
+    action_buttons = ("add", "export")
 
-    def get_extra_context(self, request, instance):  # pylint: disable=signature-differs
+    def get_extra_context(self, request, instance=None):
         """Extend content of detailed view for Circuit Maintenance."""
+        if instance is None:
+            return {}
+
         circuits = models.CircuitImpact.objects.filter(maintenance=instance)
         parsednotification = models.ParsedNotification.objects.filter(maintenance=instance).order_by(
             "-raw_notification__stamp"
@@ -215,14 +238,9 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
             "parsednotification": parsednotification,
         }
 
-
-class CircuitMaintenanceJobView(generic.ObjectView):
-    """Special View to trigger the Job to look for new Circuit Maintenances."""
-
-    queryset = models.CircuitMaintenance.objects.all()
-
-    def get(self, request, *args, **kwargs):
-        """Custom GET to run a the Job."""
+    @action(detail=False, methods=["get"], url_path="job", url_name="job")
+    def run_job(self, request):
+        """Trigger the Job to look for new Circuit Maintenances."""
         return redirect(
             reverse(
                 "extras:job_run_by_class_path",
@@ -233,199 +251,191 @@ class CircuitMaintenanceJobView(generic.ObjectView):
         )
 
 
-class CircuitImpactListView(generic.ObjectListView):
-    """View for listing all circuit impact."""
+class CircuitImpactUIViewSet(NautobotUIViewSet):
+    """UIViewSet for CircuitImpact."""
 
-    table = tables.CircuitImpactTable
-    filterset = filters.CircuitImpactFilterSet
-    filterset_form = forms.CircuitImpactFilterForm
+    bulk_update_form_class = forms.CircuitImpactBulkEditForm
+    filterset_class = filters.CircuitImpactFilterSet
+    filterset_form_class = forms.CircuitImpactFilterForm
+    form_class = forms.CircuitImpactForm
     queryset = models.CircuitImpact.objects.all()
+    serializer_class = serializers.CircuitImpactSerializer
+    table_class = tables.CircuitImpactTable
     action_buttons = ("add", "export")
 
 
-class CircuitImpactView(generic.ObjectView):
-    """Detail view for specific Circuit Impact windows."""
+class RawNotificationUIViewSet(
+    ObjectDetailViewMixin,
+    ObjectListViewMixin,
+    ObjectDestroyViewMixin,
+    ObjectBulkDestroyViewMixin,
+):
+    """UIViewSet for RawNotification."""
 
-    queryset = models.CircuitImpact.objects.all()
+    # pylint: disable=abstract-method
 
-
-class CircuitImpactEditView(generic.ObjectEditView):
-    """View for editting Circuit Impact."""
-
-    queryset = models.CircuitImpact.objects.all()
-    model_form = forms.CircuitImpactForm
-
-
-class CircuitImpactDeleteView(generic.ObjectDeleteView):
-    """View for deleting Circuit Impact."""
-
-    queryset = models.CircuitImpact.objects.all()
-
-
-class CircuitImpactBulkImportView(generic.BulkImportView):
-    """View for bulk of circuit Impact."""
-
-    queryset = models.CircuitImpact.objects.all()
-    table = tables.CircuitImpactTable
-
-
-class CircuitImpactBulkEditView(generic.BulkEditView):
-    """View for bulk editing circuit impact features."""
-
-    queryset = models.CircuitImpact.objects.all()
-    table = tables.CircuitImpactTable
-    form = forms.CircuitImpactBulkEditForm
-
-
-class CircuitImpactBulkDeleteView(generic.BulkDeleteView):
-    """View for bulk deleting circuit impact features."""
-
-    queryset = models.CircuitImpact.objects.all()
-    filterset = filters.CircuitImpactFilterSet
-    table = tables.CircuitImpactTable
-
-
-class RawNotificationView(generic.ObjectView):
-    """Detail view for raw notifications."""
-
+    filterset_class = filters.RawNotificationFilterSet
+    filterset_form_class = forms.RawNotificationFilterForm
     queryset = models.RawNotification.objects.all()
-
-    def get_extra_context(self, request, instance):
-        """Extend content of detailed view for RawNotification."""
-        if instance.parsed:
-            parsed_notification = models.ParsedNotification.objects.filter(raw_notification=instance).last()
-        else:
-            parsed_notification = None
-        try:
-            if isinstance(instance.raw, bytes):
-                raw_repr = instance.raw.decode("utf-8", "strict")
-            else:
-                raw_repr = instance.raw.tobytes().decode("utf-8", "strict")
-        except UnicodeDecodeError as exc:
-            raw_repr = "Raw content was not able to be decoded with utf-8"
-            logger.warning("%s: %s", raw_repr, exc)
-
-        return {"parsed_notification": parsed_notification, "raw_repr": raw_repr}
-
-
-class RawNotificationListView(generic.ObjectListView):
-    """View for listing all raw notifications."""
-
-    table = tables.RawNotificationTable
-    queryset = models.RawNotification.objects.order_by("-stamp")
-    filterset = filters.RawNotificationFilterSet
-    filterset_form = forms.RawNotificationFilterSetForm
+    serializer_class = serializers.RawNotificationSerializer
+    table_class = tables.RawNotificationTable
     action_buttons = ("export",)
 
+    def get_extra_context(self, request, instance=None):
+        """Extend content of detailed view for RawNotification."""
+        context = super().get_extra_context(request, instance)
+        if self.action == "retrieve":
+            if instance.parsed:
+                parsed_notification = models.ParsedNotification.objects.filter(raw_notification=instance).last()
+            else:
+                parsed_notification = None
+            try:
+                if isinstance(instance.raw, bytes):
+                    raw_repr = instance.raw.decode("utf-8", "strict")
+                else:
+                    raw_repr = instance.raw.tobytes().decode("utf-8", "strict")
+            except UnicodeDecodeError as exc:
+                raw_repr = "Raw content was not able to be decoded with utf-8"
+                logger.warning("%s: %s", raw_repr, exc)
 
-class RawNotificationBulkDeleteView(generic.BulkDeleteView):
-    """View for bulk deleting Circuit Maintenance Notifications entries."""
+            context.update({"parsed_notification": parsed_notification, "raw_repr": raw_repr})
 
-    queryset = models.RawNotification.objects.all()
-    filterset = filters.RawNotificationFilterSet
-    table = tables.RawNotificationTable
+        return context
 
 
-class RawNotificationDeleteView(generic.ObjectDeleteView):
-    """View for deleting Raw Notification."""
-
-    model = models.RawNotification
-    queryset = models.RawNotification.objects.all()
-
-
-class ParsedNotificationView(generic.ObjectView):
+class ParsedNotificationView(ObjectView):
     """Detail view for parsed notifications."""
 
     queryset = models.ParsedNotification.objects.all()
 
 
-class NotificationSourceListView(generic.ObjectListView):
-    """View for Notification Source."""
+class NotificationSourceUIViewSet(NautobotUIViewSet):
+    """UIViewSet for NotificationSource."""
 
-    table = tables.NotificationSourceTable
+    bulk_update_form_class = forms.NotificationSourceBulkEditForm
+    filterset_class = filters.NotificationSourceFilterSet
+    filterset_form_class = forms.NotificationSourceFilterSetForm
+    form_class = forms.NotificationSourceForm
     queryset = models.NotificationSource.objects.all()
-    filterset = filters.NotificationSourceFilterSet
-    filterset_form = forms.NotificationSourceFilterSetForm
+    serializer_class = serializers.NotificationSourceSerializer
+    table_class = tables.NotificationSourceTable
     action_buttons = ("edit", "export")
 
+    object_detail_content = ObjectDetailContent(
+        panels=(
+            ObjectFieldsPanel(
+                weight=100,
+                section=SectionChoices.LEFT_HALF,
+                fields=["name", "attach_all_providers"],
+            ),
+            KeyValueTablePanel(
+                weight=200,
+                section=SectionChoices.LEFT_HALF,
+                label="Source Details",
+                context_data_key="source_details",
+                hide_if_unset=["Authentication Status"],
+            ),
+            ObjectsTablePanel(
+                weight=100,
+                section=SectionChoices.RIGHT_HALF,
+                table_class=ProviderTable,
+                table_attribute="providers",
+                related_field_name="notificationsource",
+                table_title="Providers",
+                exclude_columns=["pk"],
+                add_button_route=None,
+                enable_related_link=False,
+            ),
+        ),
+        extra_buttons=(
+            Button(
+                weight=100,
+                label="Validate Authentication",
+                icon="mdi-shield-check",
+                color=ButtonColorChoices.BLUE,
+                link_name="plugins:nautobot_circuit_maintenance:notificationsource_validate",
+                required_permissions=["nautobot_circuit_maintenance.change_notificationsource"],
+            ),
+        ),
+    )
 
-class NotificationSourceView(generic.ObjectView):
-    """View for NotificationSource."""
+    def get_extra_context(self, request, instance=None):
+        """Add the source details computed from the plugin configuration to the detail view."""
+        context = super().get_extra_context(request, instance)
 
-    queryset = models.NotificationSource.objects.all()
+        if self.action == "retrieve":
+            try:
+                source = Source.init(name=instance.name)
+                source_details = {
+                    "Type": source.__class__.__name__,
+                    "Account ID": source.get_account_id(),
+                    "Authentication Status": None,
+                }
+            except ValueError as exc:
+                msg = f"Failed to initialize source: {exc}"
+                logger.warning(msg, exc_info=True, extra={"object": instance})
+                source_details = {
+                    "Type": None,
+                    "Account ID": None,
+                    "Authentication Status": msg,
+                }
+            context["source_details"] = source_details
+        return context
 
-    def get_extra_context(self, request, instance):  # pylint: disable=unused-argument
-        """Extend content of detailed view for NotificationSource."""
-        source = Source.init(name=instance.name)
-        return {
-            "providers": Provider.objects.filter(pk__in=[provider.pk for provider in instance.providers.all()]),
-            "account": source.get_account_id(),
-            "source_type": source.__class__.__name__,
-        }
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="validate",
+        url_name="validate",
+        custom_view_base_action="change",
+    )
+    def validate_source(self, request, pk=None):  # pylint: disable=unused-argument
+        """Validate NotificationSource authentication and report the result as a message on the return page.
 
-
-class NotificationSourceEditView(generic.ObjectEditView):
-    """View for editing NotificationSource."""
-
-    model = models.NotificationSource
-    queryset = models.NotificationSource.objects.all()
-    model_form = forms.NotificationSourceForm
-
-
-class NotificationSourceBulkEditView(generic.BulkEditView):
-    """View for bulk editing NotificationSource."""
-
-    queryset = models.NotificationSource.objects.all()
-    table = tables.NotificationSourceTable
-    form = forms.NotificationSourceBulkEditForm
-
-
-class NotificationSourceValidate(generic.ObjectView):
-    """View for validate NotificationSource authenticate."""
-
-    queryset = models.NotificationSource.objects.all()
-
-    def get_extra_context(self, request, instance):  # pylint: disable=unused-argument
-        """Extend content of detailed view for NotificationSource."""
-        source = Source.init(name=instance.name)
+        Validating can refresh or clear the stored OAuth token and can start the Google authorization flow, which
+        replaces it, so this action requires `change` permission on the Notification Source.
+        """
+        instance = self.get_object()
+        return_url = self.get_return_url(request, instance)
 
         try:
+            source = Source.init(name=instance.name)
             is_authenticated, mess_auth = source.test_authentication()
-
-            message = "SUCCESS" if is_authenticated else "FAILED"
-            message += f": {mess_auth}"
+            message = f"{'SUCCESS' if is_authenticated else 'FAILED'}: {mess_auth}"
         except ValueError as exc:
-            message = str(exc)
+            message = f"FAILED: {exc}"
         except RedirectAuthorize as exc:
             try:
                 return redirect(
                     reverse(
                         f"plugins:nautobot_circuit_maintenance:{str(exc.url_name)}",
-                        kwargs={
-                            "name": exc.source_name,
-                        },
+                        kwargs={"name": exc.source_name},
                     )
                 )
             except NoReverseMatch:
-                pass
+                message = "FAILED: Redirect required but target URL could not be resolved."
 
-        return {
-            "authentication_message": message,
-            "providers": Provider.objects.filter(pk__in=[provider.pk for provider in instance.providers.all()]),
-            "account": source.get_account_id(),
-            "source_type": source.__class__.__name__,
-            "active_tab": "main",
-        }
+        if message.startswith("SUCCESS"):
+            messages.success(request, message)
+        else:
+            messages.error(request, message)
+        return redirect(return_url)
 
 
+@login_required
 def google_authorize(request, name):
-    """View to start the Google OAuth authorization flow."""
-    # Create flow instance to manage the OAuth 2.0 Authorization Grant Flow steps.
-    notification_source = models.NotificationSource.objects.get(name=name)
+    """View to start the Google OAuth authorization flow.
+
+    Completing the flow replaces the source's stored credentials, so it requires `change` permission on the
+    Notification Source. Sources the user cannot change return 404, which also avoids revealing source names.
+    """
+    notification_source = get_object_or_404(
+        models.NotificationSource.objects.restrict(request.user, "change"), name=name
+    )
     source = Source.init(name=notification_source.name)
     request.session["CLIENT_SECRETS_FILE"] = source.credentials_file
     request.session["SCOPES"] = source.SCOPES + source.extra_scopes
-    request.session["SOURCE_NAME"] = name
+    request.session["SOURCE_NAME"] = notification_source.name
 
     # Create flow instance to manage the OAuth 2.0 Authorization Grant Flow steps.
     flow = google_auth_oauthlib.flow.Flow.from_client_secrets_file(
@@ -461,40 +471,45 @@ def google_authorize(request, name):
     return redirect(authorization_url)
 
 
+@login_required
 def google_oauth2callback(request):
-    """View to receive the callback from Google OAuth authorization flow."""
-    # Specify the state when creating the flow in the callback so that it can
-    # verified in the authorization server response.
-    state = request.session.get("state")
-    flow = google_auth_oauthlib.flow.Flow.from_client_secrets_file(
-        request.session.get("CLIENT_SECRETS_FILE"), scopes=request.session.get("SCOPES"), state=state
+    """View to receive the callback from Google OAuth authorization flow and store the resulting credentials."""
+    # The flow parameters are single-use, so remove them from the session. Replay protection comes from the OAuth
+    # `state` check in `fetch_token`; popping only stops leftover values from being reused after a completed flow.
+    source_name = request.session.pop("SOURCE_NAME", None)
+    client_secrets_file = request.session.pop("CLIENT_SECRETS_FILE", None)
+    scopes = request.session.pop("SCOPES", None)
+    state = request.session.pop("state", None)
+    if not (source_name and client_secrets_file and state):
+        messages.error(
+            request, "Google authorization was not started from Nautobot. Start it again from the Notification Source."
+        )
+        return redirect("plugins:nautobot_circuit_maintenance:notificationsource_list")
+
+    # Re-check permission when saving rather than trusting that the authorize step was allowed.
+    notification_source = get_object_or_404(
+        models.NotificationSource.objects.restrict(request.user, "change"), name=source_name
     )
 
+    # Specify the state when creating the flow in the callback so that it can be
+    # verified in the authorization server response.
+    flow = google_auth_oauthlib.flow.Flow.from_client_secrets_file(client_secrets_file, scopes=scopes, state=state)
     flow.redirect_uri = (
         request.scheme
         + "://"
         + request.get_host()
         + reverse("plugins:nautobot_circuit_maintenance:google_oauth2callback")
     )
-    # Use the authorization server's response to fetch the OAuth 2.0 tokens.
-    authorization_response = request.build_absolute_uri()
-
-    flow.fetch_token(authorization_response=authorization_response)
-
-    # Store credentials in the session.
-    credentials = flow.credentials
-    source_name = request.session.get("SOURCE_NAME")
-
+    # Use the authorization server's response to fetch the OAuth 2.0 tokens. This also rejects a mismatched `state`
+    # and an authorization the user cancelled or denied on Google's consent page.
     try:
-        notification_source = models.NotificationSource.objects.get(name=source_name)
-        notification_source.token = credentials
-        notification_source.save()
-    except models.NotificationSource.DoesNotExist:
-        logger.warning("Google OAuth callback for %s is not matching any existing NotificationSource", source_name)
+        flow.fetch_token(authorization_response=request.build_absolute_uri())
+    except OAuth2Error as exc:
+        logger.warning("Google authorization for %s failed: %s", notification_source.name, exc)
+        messages.error(request, f"Google authorization failed: {exc.description or exc.error}")
+        return redirect(notification_source.get_absolute_url())
 
-    return redirect(
-        reverse(
-            "plugins:nautobot_circuit_maintenance:notificationsource_validate",
-            kwargs={"name": source_name},
-        )
-    )
+    notification_source.token = flow.credentials
+    notification_source.save()
+
+    return redirect("plugins:nautobot_circuit_maintenance:notificationsource_validate", pk=notification_source.pk)

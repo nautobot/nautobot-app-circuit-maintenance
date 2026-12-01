@@ -10,28 +10,22 @@
         "project_slug": "nautobot-app-circuit-maintenance",
         "repo_url": "https://github.com/nautobot/nautobot-app-circuit-maintenance",
         "base_url": "circuit-maintenance",
-        "min_nautobot_version": "2.0.0",
-        "max_nautobot_version": "2.9999",
         "camel_name": "NautobotCircuitMaintenance",
         "project_short_description": "Nautobot App that automatically manages network circuit maintenance notifications. Dynamically reads email inboxes (or APIs) and updates Nautobot mapping circuit maintenances to devices",
-        "model_class_name": "None",
+        "model_class_name": "CircuitMaintenance",
         "open_source_license": "Apache-2.0",
         "docs_base_url": "https://docs.nautobot.com",
         "docs_app_url": "https://docs.nautobot.com/projects/circuit-maintenance/en/latest",
         "_drift_manager": {
             "template": "https://github.com/nautobot/cookiecutter-nautobot-app.git",
             "template_dir": "nautobot-app",
-            "template_ref": "refs/tags/nautobot-app-v2.4.0",
+            "template_ref": "nautobot-app-v3.1.4",
             "cookie_dir": "",
-            "branch_prefix": "drift-manager",
             "pull_request_strategy": "create",
-            "post_actions": [
-                "ruff",
-                "poetry"
-            ],
+            "post_actions": [],
             "draft": false,
-            "baked_commit_ref": "f2ef7194f608b73ab88cb19070bbbd68a586e776"
+            "baked_commit_ref": "9e5d6e34d406ac2754241c9fdb06ed010d1f3297",
+            "drift_managed_branch": "develop"
         }
     }
 }
-

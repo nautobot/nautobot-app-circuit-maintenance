@@ -1,0 +1,1 @@
+Replaced the app's Note model with Nautobot core Notes; existing notes are migrated to core Notes on the Circuit Maintenance, and the app's Note pages and `/api/plugins/circuit-maintenance/note/` endpoint are removed.

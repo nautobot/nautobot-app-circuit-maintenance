@@ -113,8 +113,8 @@ To create a [Service Account](https://support.google.com/a/answer/7378726?hl=en)
 4. With Admin rights, edit the newly created Service Account and expand the **Show Domain-Wide Delegation** section. Enable Google Workspace Domain-wide Delegation and save the changes. Copy the Client ID shown.
 5. With Super Admin rights, open the [Google Workspace admin console](https://admin.google.com). Navigate to **Security**, **API controls**, and select the **Manage Domain Wide Delegation** at the bottom of the page.
 6. Add a new API client and paste in the Client ID copied earlier. In the **OAuth scopes** field add the appropriate scopes:
-   - `https://www.googleapis.com/auth/gmail.readonly` and `https://mail.google.com` are mandatory
-   - `https://www.googleapis.com/auth/gmail.modify` is additionally required if you want to use the automatic message labeling feature.
+    - `https://www.googleapis.com/auth/gmail.readonly` and `https://mail.google.com` are mandatory
+    - `https://www.googleapis.com/auth/gmail.modify` is additionally required if you want to use the automatic message labeling feature.
 7. Save the new client configuration by clicking _Authorize_.
 
 ##### OAuth
@@ -122,7 +122,7 @@ To create a [Service Account](https://support.google.com/a/answer/7378726?hl=en)
 To create an [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2/web-server) integration:
 
 3. Still under **APIs and Services**, in **Credentials**, create a new **OAuth client ID** selecting the **Web application** application type.
-4. Under **Authorized redirect URIs** add the location where your Nautobot server is listening plus `plugins/circuit-maintenance/source/google_oauth2callback/`. For instance: `http://localhost:8080/plugins/circuit-maintenance/source/google_oauth2callback/`
+4. Under **Authorized redirect URIs** add the location where your Nautobot server is listening plus `plugins/circuit-maintenance/notification-sources/google_oauth2callback/`. For instance: `http://localhost:8080/plugins/circuit-maintenance/notification-sources/google_oauth2callback/`
 5. Save the credentials file generated to be used when configuring Nautobot Sources.
 
 !!! note
@@ -242,10 +242,11 @@ Attributes:
 - End time: defined end time of the maintenance work.
 - Ack: boolean to show if the maintenance has been properly handled by the operator.
 - Circuits: list of circuits and its specific impact linked to this maintenance.
-- Notes: list of internal notes linked to this maintenance.
+- Notes: Nautobot notes attached to this maintenance, shown on its **Notes** tab. The notification job adds a note when a notice references a circuit ID that is not in Nautobot.
 - Notifications: list of all the parsed notifications that have been processed for this maintenance.
 
-![Circuit Maintenance Job](../images/circuit_maintenance.png)
+![Circuit Maintenance Job](../images/circuit_maintenance_dark.png#only-dark){ .on-glb }
+![Circuit Maintenance Job](../images/circuit_maintenance_light.png#only-light){ .on-glb }
 
 ### Circuit Overlap Job
 

@@ -11,7 +11,7 @@ def move_data_to_new_model(apps, schema_editor):
 
     for old_obj in OldModel.objects.all():
         NewModel.objects.create(
-            note=f"### {old_obj.title}\n\n{old_obj.comment}",
+            note=f"### {old_obj.title}\n\n**Level:** {old_obj.level}\n\n{old_obj.comment}",
             assigned_object_type=ContentType.objects.get_for_model(CircuitMaintenance),
             assigned_object_id=old_obj.maintenance.id,
             user_name="migration",
@@ -19,14 +19,21 @@ def move_data_to_new_model(apps, schema_editor):
 
 
 def reverse_move_data(apps, schema_editor):
+    CircuitMaintenance = apps.get_model("nautobot_circuit_maintenance", "CircuitMaintenance")
+    ContentType = apps.get_model("contenttypes", "ContentType")
     OldModel = apps.get_model("nautobot_circuit_maintenance", "Note")
     NewModel = apps.get_model("extras", "Note")
 
-    for new_obj in NewModel.objects.all():
+    maintenance_type = ContentType.objects.get_for_model(CircuitMaintenance)
+    for new_obj in NewModel.objects.filter(assigned_object_type=maintenance_type):
+        maintenance = CircuitMaintenance.objects.filter(pk=new_obj.assigned_object_id).first()
+        if maintenance is None:
+            continue
+        # The old model requires a unique title per maintenance, so suffix the note's ID.
         OldModel.objects.create(
-            title=new_obj.note[:20],  # truncate to 20
-            content=new_obj.note,
-            maintenance=new_obj.assigned_object,
+            title=f"{new_obj.note.splitlines()[0].lstrip('# ')[:150] if new_obj.note else 'Note'} ({new_obj.pk})",
+            comment=new_obj.note,
+            maintenance=maintenance,
         )
 
 

@@ -205,6 +205,15 @@ class TestIMAPSource(TestCase):
         self.notification_source = NotificationSource.objects.get(name=SOURCE_IMAP["name"])
         self.source = Source.init(name=SOURCE_IMAP["name"])
 
+    def test_imap_restricted_password(self):
+        """Test successful omit of password in output."""
+
+        source = IMAP(
+            name="whatever", url="imap://localhost", account="account", password="pass", imap_server="localhost"
+        )
+        assert "pass" not in repr(source)
+        assert "account" in repr(source)
+
     def test_source_factory(self):
         """Validate Factory pattern for Source class."""
         source_instance = Source.init(name=SOURCE_IMAP["name"])
@@ -332,7 +341,7 @@ class TestIMAPSource(TestCase):
             ["name_1", "url1", "user_1", "password_1", "imap_server", None, False],
         ]
     )
-    # pylint: disable-next=too-many-arguments
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def test_imap_init(self, name, url, account, password, imap_server, imap_port, exception):
         """Test IMAP class init."""
         kwargs = {}
@@ -548,7 +557,7 @@ class TestGmailAPISource(TestCase):
             ["name_1", "url1", "user_1", None, True],
         ]
     )
-    # pylint: disable-next=too-many-arguments
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def test_gmail_api_service_account_init(self, name, url, account, credentials_file, exception):
         """Test Gmail API class init."""
         kwargs = {}
@@ -643,7 +652,7 @@ class TestGmailAPISource(TestCase):
             ],
         ]
     )
-    # pylint: disable-next=too-many-arguments
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def test_get_search_criteria(
         self, since_timestamp, source_header, emails_to_fetch, limit_emails_with_not_header_from, result
     ):
@@ -723,6 +732,10 @@ class TestExchangeWebService(TestCase):
                 credentials=credentials_mock.return_value,
             )
 
+        with self.subTest("Check omitted password in `repr`"):
+            assert "pass" not in repr(ews_source)
+            assert "domain\\\\user" in repr(ews_source)
+
     def test_close_session(self):
         """Test EWS close_session method."""
         session_mock = MagicMock()
@@ -743,7 +756,7 @@ class TestExchangeWebService(TestCase):
 
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.close_session")
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
-    def test__authentication_logic(self, open_session_mock, close_session_mock):
+    def test_authentication_logic(self, open_session_mock, close_session_mock):
         """Test EWS _authentication_logic method."""
         ews_source = self._get_ews_source_instance()
         ews_source._authentication_logic()  # pylint: disable=protected-access

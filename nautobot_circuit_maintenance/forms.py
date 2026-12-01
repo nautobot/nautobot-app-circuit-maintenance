@@ -5,24 +5,21 @@
 """Forms for Circuit Maintenance."""
 
 from django import forms
-from django_filters.widgets import BooleanWidget
 from nautobot.apps.forms import (
     BootstrapMixin,
-    CustomFieldModelBulkEditFormMixin,
-    CustomFieldModelFilterFormMixin,
-    CustomFieldModelFormMixin,
-    NoteModelFormMixin,
-    RelationshipModelFormMixin,
-)
-from nautobot.circuits.models import Circuit, Provider
-from nautobot.core.forms import (
+    BulkEditNullBooleanSelect,
     DateTimePicker,
     DynamicModelMultipleChoiceField,
+    NautobotBulkEditForm,
+    NautobotFilterForm,
+    NautobotModelForm,
     StaticSelect2,
     StaticSelect2Multiple,
+    TagsBulkEditFormMixin,
+    add_blank_choice,
 )
+from nautobot.circuits.models import Circuit, Provider
 from nautobot.core.forms.constants import BOOLEAN_WITH_BLANK_CHOICES
-from nautobot.extras.forms import AddRemoveTagsForm
 
 from .choices import CircuitMaintenanceStatusChoices
 from .models import (
@@ -35,18 +32,18 @@ from .models import (
 BLANK_CHOICE = (("", "---------"),)
 
 
-class CircuitImpactForm(BootstrapMixin, CustomFieldModelFormMixin, RelationshipModelFormMixin):
+class CircuitImpactForm(NautobotModelForm):
     """Form for creating new circuit ID info."""
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
         """Metaclass attributes for CircuitMaintenanceCircuitImpactAddForm."""
 
         model = CircuitImpact
-        fields = ["maintenance", "circuit", "impact"]
+        fields = "__all__"
         widgets = {"maintenance": forms.HiddenInput()}
 
 
-class CircuitImpactBulkEditForm(BootstrapMixin, AddRemoveTagsForm, CustomFieldModelBulkEditFormMixin):
+class CircuitImpactBulkEditForm(NautobotBulkEditForm, TagsBulkEditFormMixin):
     """Form for bulk editing Circuit Impact."""
 
     pk = forms.ModelMultipleChoiceField(queryset=CircuitImpact.objects.all(), widget=forms.MultipleHiddenInput)
@@ -55,7 +52,7 @@ class CircuitImpactBulkEditForm(BootstrapMixin, AddRemoveTagsForm, CustomFieldMo
         nullable_fields = ["impact"]
 
 
-class CircuitImpactFilterForm(BootstrapMixin, CustomFieldModelFilterFormMixin):
+class CircuitImpactFilterForm(NautobotFilterForm):
     """Filter Form for CircuitImpactFilterForm."""
 
     model = CircuitImpact
@@ -73,19 +70,19 @@ class CircuitImpactFilterForm(BootstrapMixin, CustomFieldModelFilterFormMixin):
     impact = forms.CharField(max_length=50)
 
 
-class CircuitMaintenanceForm(BootstrapMixin, CustomFieldModelFormMixin, RelationshipModelFormMixin, NoteModelFormMixin):
+class CircuitMaintenanceForm(NautobotModelForm):
     """Filter Form for CircuitMaintenance instances."""
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
         """Metaclass attributes for CircuitMaintenanceAddForm."""
 
         model = CircuitMaintenance
-        fields = ["name", "start_time", "end_time", "description", "status", "ack"]
+        fields = "__all__"
         widgets = {"start_time": DateTimePicker(), "end_time": DateTimePicker()}
 
 
-class CircuitMaintenanceFilterForm(BootstrapMixin, CustomFieldModelFilterFormMixin):
-    """Form for filtering CircuitMaintenance instances."""
+class CircuitMaintenanceFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filter form to filter searches."""
 
     model = CircuitMaintenance
 
@@ -107,19 +104,21 @@ class CircuitMaintenanceFilterForm(BootstrapMixin, CustomFieldModelFilterFormMix
     end_time = forms.DateTimeField(label="End time before", required=False, widget=DateTimePicker())
 
 
-class CircuitMaintenanceBulkEditForm(BootstrapMixin, AddRemoveTagsForm, CustomFieldModelBulkEditFormMixin):
+class CircuitMaintenanceBulkEditForm(TagsBulkEditFormMixin, NautobotBulkEditForm):
     """Form for bulk editing Circuit Maintenances."""
 
     pk = forms.ModelMultipleChoiceField(queryset=CircuitMaintenance.objects.all(), widget=forms.MultipleHiddenInput)
-    status = forms.CharField(max_length=200, required=False)
-    ack = forms.BooleanField(required=False, widget=BooleanWidget())
+    status = forms.ChoiceField(
+        required=False, choices=add_blank_choice(CircuitMaintenanceStatusChoices), widget=StaticSelect2
+    )
+    ack = forms.NullBooleanField(required=False, widget=BulkEditNullBooleanSelect())
     description = forms.CharField(max_length=200, required=False)
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
-        nullable_fields = ["status", "ack", "description"]
+        nullable_fields = ["description"]
 
 
-class RawNotificationFilterSetForm(BootstrapMixin, CustomFieldModelFilterFormMixin):
+class RawNotificationFilterForm(NautobotFilterForm):
     """Form for filtering Raw Notification instances."""
 
     model = RawNotification
@@ -144,7 +143,7 @@ class NotificationSourceForm(BootstrapMixin, forms.ModelForm):
         fields = ["providers"]
 
 
-class NotificationSourceBulkEditForm(BootstrapMixin, AddRemoveTagsForm, CustomFieldModelBulkEditFormMixin):
+class NotificationSourceBulkEditForm(NautobotBulkEditForm, TagsBulkEditFormMixin):
     """Form for bulk editing NotificationSources."""
 
     pk = forms.ModelMultipleChoiceField(queryset=NotificationSource.objects.all(), widget=forms.MultipleHiddenInput)

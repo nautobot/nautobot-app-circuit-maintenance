@@ -12,11 +12,15 @@ This app utilizes the GMAIL Api to retrieve circuit maintenance notices via emai
 
 ### Rest API
 
-The app includes 6 API endpoints to manage its related objects, complete info in the Swagger section.
+The app includes the following REST API endpoints; see the Swagger section for the full schema.
 
-- Circuit Maintenance: `/api/plugins​/circuit-maintenance​/maintenance`
-- Circuit Impact: `/api/plugins​/circuit-maintenance​/circuitimpact`
-- Note: `/api/plugins​/circuit-maintenance​/note`
+- Circuit Maintenance: `/api/plugins/circuit-maintenance/circuit-maintenances/`
+- Circuit Impact: `/api/plugins/circuit-maintenance/circuit-impacts/`
+- Notification Source (read-only): `/api/plugins/circuit-maintenance/notification-sources/`
+- Parsed Notification (read-only): `/api/plugins/circuit-maintenance/parsed-notifications/`
+- Raw Notification (read-only): `/api/plugins/circuit-maintenance/raw-notifications/`
+
+Notes on a Circuit Maintenance are Nautobot core Notes, available through `/api/extras/notes/`.
 
 ### GraphQL API
 

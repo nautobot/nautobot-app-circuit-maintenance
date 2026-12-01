@@ -1,0 +1,1 @@
+Renamed the app's REST API and UI paths to hyphenated plural names (for example `circuit-maintenances/` and `notification-sources/`); update API clients, bookmarks, and the Google OAuth authorized redirect URI, which is now `<nautobot>/plugins/circuit-maintenance/notification-sources/google_oauth2callback/`.
