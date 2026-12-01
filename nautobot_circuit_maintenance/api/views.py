@@ -1,8 +1,7 @@
 """API views for nautobot_circuit_maintenance."""
 
 from django.contrib.contenttypes.models import ContentType
-from nautobot.apps.api import CustomFieldModelViewSet
-from rest_framework import viewsets
+from nautobot.apps.api import CustomFieldModelViewSet, ReadOnlyModelViewSet
 
 from nautobot_circuit_maintenance import filters
 from nautobot_circuit_maintenance.models import (
@@ -47,7 +46,7 @@ class MaintenanceCircuitImpactTaskView(CustomFieldModelViewSet):
     filterset_class = filters.CircuitImpactFilterSet
 
 
-class RawNotificationTaskView(viewsets.ReadOnlyModelViewSet):
+class RawNotificationTaskView(ReadOnlyModelViewSet):
     """API view for Notification Source CRUD operations."""
 
     queryset = RawNotification.objects.prefetch_related()
@@ -55,7 +54,7 @@ class RawNotificationTaskView(viewsets.ReadOnlyModelViewSet):
     filterset_class = filters.RawNotificationFilterSet
 
 
-class ParsedNotificationTaskView(viewsets.ReadOnlyModelViewSet):
+class ParsedNotificationTaskView(ReadOnlyModelViewSet):
     """API view for Notification Source CRUD operations."""
 
     queryset = ParsedNotification.objects.prefetch_related()
@@ -63,7 +62,7 @@ class ParsedNotificationTaskView(viewsets.ReadOnlyModelViewSet):
     filterset_class = filters.ParsedNotificationFilterSet
 
 
-class NotificationSourceTaskView(viewsets.ReadOnlyModelViewSet):
+class NotificationSourceTaskView(ReadOnlyModelViewSet):
     """API view for Notification Source CRUD operations."""
 
     queryset = NotificationSource.objects.prefetch_related()
