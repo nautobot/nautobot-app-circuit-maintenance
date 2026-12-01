@@ -11,6 +11,16 @@ This document describes all new features and changes in the release. The format 
 
 <!-- towncrier release notes start -->
 
+## [v3.2.1 (2026-12-01)](https://github.com/nautobot/nautobot-app-circuit-maintenance/releases/tag/v3.2.1)
+
+### Security
+
+- Fixed missing authentication and authorization on the Google OAuth views, which let any visitor, including unauthenticated ones, replace the stored credentials of a Gmail OAuth Notification Source with those of a Google account they control; connecting a Google account, and running the Notification Source "Validate Authentication" action (which can refresh, clear or replace the stored token), now require permission to change that Notification Source.
+
+### Fixed
+
+- Fixed the Google OAuth callback failing with a server error after authorization instead of returning to the Notification Source validation page.
+
 ## [v3.2.0 (2026-11-23)](https://github.com/nautobot/nautobot-app-circuit-maintenance/releases/tag/v3.2.0)
 
 ### Security
