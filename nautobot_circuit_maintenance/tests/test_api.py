@@ -2,12 +2,20 @@
 
 from datetime import datetime, timedelta, timezone
 
+from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
 from nautobot.circuits.models import Circuit, CircuitType, Provider
-from nautobot.core.testing import APIViewTestCases
+from nautobot.core.testing import APITestCase, APIViewTestCases
 from nautobot.extras.models import Status
+from nautobot.users.models import ObjectPermission
 
-from nautobot_circuit_maintenance.models import CircuitImpact, CircuitMaintenance
+from nautobot_circuit_maintenance.models import (
+    CircuitImpact,
+    CircuitMaintenance,
+    NotificationSource,
+    ParsedNotification,
+    RawNotification,
+)
 
 
 class CircuitMaintenanceTest(APIViewTestCases.CreateObjectViewTestCase):
@@ -116,3 +124,61 @@ class CircuitImpactTest(APIViewTestCases.CreateObjectViewTestCase):
             maintenance=CircuitMaintenance.objects.first(),
             circuit=Circuit.objects.first(),
         )[0]
+
+
+class ReadOnlyTaskAPIConstrainedPermissionTest(APITestCase):
+    """The read-only task API endpoints must apply object-level permission constraints when listing objects."""
+
+    def setUp(self):
+        """Create two Notification Sources, each with one raw and one parsed notification."""
+        super().setUp()
+        provider = Provider.objects.create(name="Constrained Provider")
+        now = datetime.now(timezone.utc)
+        self.sources = {}
+        for index, name in enumerate(("allowed-source", "hidden-source")):
+            source = NotificationSource.objects.create(name=name)
+            raw = RawNotification.objects.create(
+                subject=f"{name} subject",
+                sender="noc@example.com",
+                source=source,
+                provider=provider,
+                raw=b"raw body",
+                stamp=now + timedelta(minutes=index),
+            )
+            maintenance = CircuitMaintenance.objects.create(
+                name=f"{name} maintenance", start_time=now, end_time=now + timedelta(hours=1)
+            )
+            ParsedNotification.objects.create(maintenance=maintenance, raw_notification=raw, json={})
+            self.sources[name] = source
+
+    def _grant_view(self, model, constraints):
+        permission = ObjectPermission.objects.create(
+            name=f"view {model._meta.model_name}", actions=["view"], constraints=constraints
+        )
+        permission.object_types.add(ContentType.objects.get_for_model(model))
+        permission.users.add(self.user)
+
+    def _list(self, url_name):
+        url = reverse(f"plugins-api:nautobot_circuit_maintenance-api:{url_name}-list")
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, 200)
+        return response.json()["results"]
+
+    def test_notification_source_list_is_constrained(self):
+        """Only the permitted Notification Source is listed."""
+        self._grant_view(NotificationSource, {"name": "allowed-source"})
+        names = [result["name"] for result in self._list("notificationsource")]
+        self.assertEqual(names, ["allowed-source"])
+
+    def test_raw_notification_list_is_constrained(self):
+        """Only raw notifications from the permitted source are listed."""
+        self._grant_view(RawNotification, {"source__name": "allowed-source"})
+        subjects = [result["subject"] for result in self._list("rawnotification")]
+        self.assertEqual(subjects, ["allowed-source subject"])
+
+    def test_parsed_notification_list_is_constrained(self):
+        """Only parsed notifications from the permitted source are listed."""
+        self._grant_view(ParsedNotification, {"raw_notification__source__name": "allowed-source"})
+        results = self._list("parsednotification")
+        allowed_raw = RawNotification.objects.get(source=self.sources["allowed-source"])
+        self.assertEqual([result["raw_notification"]["id"] for result in results], [str(allowed_raw.pk)])
