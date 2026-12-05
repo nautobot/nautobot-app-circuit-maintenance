@@ -1,6 +1,5 @@
 """Tests for Handle Notifications methods."""
 
-import importlib.metadata
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -203,15 +202,17 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
 
     def test_run_logs_parser_version(self):
         """Test that the job logs the installed circuit-maintenance-parser version."""
-        with patch(
-            "nautobot_circuit_maintenance.handle_notifications.handler.get_notifications"
-        ) as mock_get_notifications:
-            mock_get_notifications.return_value = []
+        with (
+            patch(
+                "nautobot_circuit_maintenance.handle_notifications.handler.importlib.metadata.version",
+                return_value="9.9.9",
+            ) as mock_version,
+            patch("nautobot_circuit_maintenance.handle_notifications.handler.get_notifications", return_value=[]),
+        ):
             self.job.run()
 
-        self.job.logger.info.assert_any_call(
-            "Using circuit-maintenance-parser version `%s`.", importlib.metadata.version("circuit-maintenance-parser")
-        )
+        mock_version.assert_called_with("circuit-maintenance-parser")
+        self.job.logger.info.assert_any_call("Using circuit-maintenance-parser version `%s`.", "9.9.9")
 
     def test_run_no_notification_source(self):
         """Test when a there are no Notification Sources."""
