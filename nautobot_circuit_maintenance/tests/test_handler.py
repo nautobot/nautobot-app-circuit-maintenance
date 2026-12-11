@@ -212,7 +212,7 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
             self.job.run()
 
         mock_version.assert_called_with("circuit-maintenance-parser")
-        self.job.logger.info.assert_any_call("Using circuit-maintenance-parser version `%s`.", "9.9.9")
+        self.job.logger.info.assert_any_call("Using `circuit-maintenance-parser` version `%s`.", "9.9.9")
 
     def test_run_no_notification_source(self):
         """Test when a there are no Notification Sources."""

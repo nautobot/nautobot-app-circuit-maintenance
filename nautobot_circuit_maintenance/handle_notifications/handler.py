@@ -452,7 +452,7 @@ class HandleCircuitMaintenanceNotifications(Job):
         """Fetch notifications, process them and update Circuit Maintenance accordingly."""
         self.logger.debug("Starting Handle Notifications job.")
         self.logger.info(
-            "Using circuit-maintenance-parser version `%s`.", importlib.metadata.version("circuit-maintenance-parser")
+            "Using `circuit-maintenance-parser` version `%s`.", importlib.metadata.version("circuit-maintenance-parser")
         )
 
         fetch_since_dt = None
