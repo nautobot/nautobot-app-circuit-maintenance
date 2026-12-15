@@ -200,6 +200,20 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
             self.assertEqual(0, len(Note.objects.all()))
             self.job.logger.info.assert_called_with("No notifications received.")
 
+    def test_run_logs_parser_version(self):
+        """Test that the job logs the installed circuit-maintenance-parser version."""
+        with (
+            patch(
+                "nautobot_circuit_maintenance.handle_notifications.handler.importlib.metadata.version",
+                return_value="9.9.9",
+            ) as mock_version,
+            patch("nautobot_circuit_maintenance.handle_notifications.handler.get_notifications", return_value=[]),
+        ):
+            self.job.run()
+
+        mock_version.assert_called_with("circuit-maintenance-parser")
+        self.job.logger.info.assert_any_call("Using `circuit-maintenance-parser` version `%s`.", "9.9.9")
+
     def test_run_no_notification_source(self):
         """Test when a there are no Notification Sources."""
 
