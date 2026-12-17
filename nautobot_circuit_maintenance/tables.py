@@ -32,7 +32,7 @@ class CircuitMaintenanceTable(BaseTable):
         """Meta for class CircuitMaintenanceTable."""
 
         model = CircuitMaintenance
-        fields = (  # pylint:disable=nb-use-fields-all
+        fields = (
             "pk",
             "ack",
             "name",
@@ -57,7 +57,7 @@ class RawNotificationTable(BaseTable):
         """Meta for class CircuitMaintenanceNofiticationRawTable."""
 
         model = RawNotification
-        fields = (  # pylint:disable=nb-use-fields-all
+        fields = (
             "pk",
             "subject",
             "provider",
@@ -99,7 +99,7 @@ class CircuitImpactTable(BaseTable):
         """Table to display CircuitImpact model."""
 
         model = CircuitImpact
-        fields = (  # pylint:disable=nb-use-fields-all
+        fields = (
             "pk",
             "maintenance",
             "cid",
@@ -153,7 +153,7 @@ class NotificationSourceTable(BaseTable):
         """Meta for class NotificationSourceTable."""
 
         model = NotificationSource
-        fields = ("pk", "name", "attach_all_providers", "providers")  # pylint:disable=nb-use-fields-all
+        fields = ("pk", "name", "attach_all_providers", "providers")
 
 
 class ParsedNotificationTable(BaseTable):

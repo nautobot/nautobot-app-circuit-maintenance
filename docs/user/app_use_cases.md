@@ -52,7 +52,7 @@ PLUGINS_CONFIG = {
 
 There are 2 extra required attributes:
 
-- `account`: Identifier (i.e. email address) to access via OAuth or to impersonate as service account.
+- `account`: Email address of the mailbox to read, accessed via OAuth or impersonated by the service account. Every Gmail API call names this address, so set it to the mailbox's address rather than `"me"`: with `"me"`, the app reads the mailbox of whichever Google account authorized the source most recently.
 - `credentials_file`: JSON file containing all the necessary data to identify the API integration (see below).
 
 There are also the following optional attributes:
@@ -125,8 +125,18 @@ To create an [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2
 4. Under **Authorized redirect URIs** add the location where your Nautobot server is listening plus `plugins/circuit-maintenance/source/google_oauth2callback/`. For instance: `http://localhost:8080/plugins/circuit-maintenance/source/google_oauth2callback/`
 5. Save the credentials file generated to be used when configuring Nautobot Sources.
 
-!!! note
-    For OAuth integration, it's recommendable that, at least the first time, you run a manual **Validate** of the Notification Source to complete the OAuth authentication workflow, identifying your Google credentials.
+##### Authorizing an OAuth Notification Source
+
+An OAuth Notification Source has no token until someone completes the Google authorization flow, so authorize it once after configuring it:
+
+1. Log in to Nautobot as a user with `change` permission on the Notification Source. Users who only have `view` permission do not see the **Validate Authentication** button, and opening the Validate or authorization URLs directly returns an error.
+2. Open the Notification Source and click **Validate Authentication**. If no valid token is stored, Nautobot redirects you to Google.
+3. Sign in to Google as the owner of the mailbox named in `account` and accept the consent screen. Google returns you to Nautobot, which stores the new token and shows the validation result.
+
+Each later validation refreshes the stored token, and clears it if Google rejects the refresh; the next validation then starts the authorization flow again. To replace the token at any time, for example after Google revokes it, open `/plugins/circuit-maintenance/source/google_authorize/<source name>/` relative to your Nautobot base URL and repeat step 3. Completing the flow always replaces the stored token.
+
+!!! warning
+    Completing the flow as a different Google account replaces the stored token with that account's token. Authorize only as the mailbox owner, and grant `change` permission on Gmail OAuth Notification Sources only to users who should be able to do that.
 
 ##### Gmail Label IDs
 
@@ -217,7 +227,21 @@ PLUGINS_CONFIG = {
 
 There is an asynchronous task defined as a **Nautobot Job**, **Handle Circuit Maintenance Notifications** that will connect to the email sources defined under the Notification Sources section (step above), and will fetch new notifications received since the last notification was fetched.
 
+By default the job runs **incrementally**: it only fetches notifications newer than the most recent `RawNotification` already stored. On the very first run (when no notifications exist yet) it looks back `raw_notification_initial_days_since` days instead (7 by default, see [the install guide](../admin/install.md)).
+
 Each notification will be parsed using the [circuit-maintenance-parser](https://github.com/networktocode/circuit-maintenance-parser) library, and if a valid parsing is executed, a new **Circuit Maintenance** will be created, or if it was already created, it will updated with the new data.
+
+#### Re-fetching older notifications (lookback window)
+
+The job exposes two optional inputs that override the normal incremental window when you need to pull in older notifications, for example to import notices that predate your first run:
+
+- **Days to look back** — an integer `N`; fetch notifications from the last `N` days (`now - N days`).
+- **Fetch notifications since** — an ISO 8601 date/time (for example `2026-01-31` or `2026-01-31T00:00:00Z`); fetch notifications with a timestamp on or after that instant. Assumed UTC when no timezone is given.
+
+Either input replaces the normal watermark. If you set both, the job uses the **earlier** of the two start times, so together they mean "look back at least this far." Leave both blank for normal incremental processing.
+
+!!! note "Re-processing already-stored notifications"
+    A lookback window widens the range of notifications the job *fetches*, but Nautobot deduplicates `RawNotification` records by subject, provider, and timestamp. A notification that was already fetched is therefore skipped even when it falls inside the lookback window. To **re-parse** notifications that were stored but failed to parse (for instance after upgrading `circuit-maintenance-parser`), delete their `RawNotification` records first, then run the job with a lookback window that covers them.
 
 So, for each email notification received, several objects will be created:
 
