@@ -1,0 +1,1 @@
+Changed the Circuit Impact table to show each circuit's provider, type, status, A and Z sides, and description, with the circuit ID linking to the circuit.

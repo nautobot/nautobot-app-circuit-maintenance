@@ -1,0 +1,1 @@
+Refactored the Circuit Maintenance, Circuit Impact, Note, and Raw Notification detail views to use the UI Component Framework.

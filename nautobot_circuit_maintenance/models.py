@@ -62,6 +62,12 @@ class CircuitMaintenance(PrimaryModel):
         """Queryset of Provider records associated with this CircuitMaintenance."""
         return Provider.objects.filter(circuits__circuitimpact__maintenance=self)
 
+    @property
+    def notifying_provider(self):
+        """The Provider whose notification first produced this CircuitMaintenance, if any."""
+        parsed_notification = self.parsednotification_set.select_related("raw_notification__provider").first()
+        return parsed_notification.raw_notification.provider if parsed_notification else None
+
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
         ordering = ["start_time"]
 
