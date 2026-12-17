@@ -1,0 +1,1 @@
+Documented that the Notification Source "Validate Authentication" action and the Google OAuth authorization flow require `change` permission, how to authorize and re-authorize a Gmail OAuth source, and why `account` should be the mailbox address rather than `"me"`.
