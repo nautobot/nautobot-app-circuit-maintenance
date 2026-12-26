@@ -48,9 +48,11 @@ class CircuitImpactBulkEditForm(NautobotBulkEditForm, TagsBulkEditFormMixin):
     """Form for bulk editing Circuit Impact."""
 
     pk = forms.ModelMultipleChoiceField(queryset=CircuitImpact.objects.all(), widget=forms.MultipleHiddenInput)
+    impact = forms.ChoiceField(choices=add_blank_choice(CircuitImpactChoices), required=False, widget=StaticSelect2)
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
-        nullable_fields = ["impact"]
+        # `impact` can't be blank on the model, so offering "Set null" would only fail the bulk-edit job.
+        nullable_fields = []
 
 
 class CircuitImpactFilterForm(NautobotFilterForm):

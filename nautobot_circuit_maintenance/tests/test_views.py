@@ -16,7 +16,7 @@ from nautobot.extras.models import Status
 from nautobot.users.models import ObjectPermission
 
 from nautobot_circuit_maintenance.choices import NoteLevelChoices
-from nautobot_circuit_maintenance.forms import NoteBulkEditForm
+from nautobot_circuit_maintenance.forms import CircuitImpactBulkEditForm, NoteBulkEditForm
 from nautobot_circuit_maintenance.handle_notifications.sources import RedirectAuthorize
 from nautobot_circuit_maintenance.models import (
     CircuitImpact,
@@ -82,6 +82,7 @@ class CircuitImpactTest(
     ViewTestCases.EditObjectViewTestCase,
     ViewTestCases.DeleteObjectViewTestCase,
     ViewTestCases.ListObjectsViewTestCase,
+    ViewTestCases.BulkEditObjectsViewTestCase,
     # Only in Nautobot 3.1.0, BulkRenameObjectsViewTestCase skips every test of a model without a `name`. When 3.1.0 is
     # no longer supported, replace this list with OrganizationalObjectViewTestCase and BulkEditObjectsViewTestCase.
     ViewTestCases.BulkDeleteObjectsViewTestCase,
@@ -151,6 +152,13 @@ class CircuitImpactTest(
         cls.bulk_edit_data = {
             "impact": "NO-IMPACT",
         }
+
+    def test_bulk_edit_form_does_not_null_impact(self):
+        """The model needs an impact, so "Set null" would fail the bulk-edit job on `full_clean()`."""
+        form = CircuitImpactBulkEditForm(
+            CircuitImpact, {"pk": list(CircuitImpact.objects.values_list("pk", flat=True))}
+        )
+        self.assertNotIn("impact", form.nullable_fields)
 
 
 class NoteTest(
