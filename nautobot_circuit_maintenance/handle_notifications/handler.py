@@ -199,20 +199,18 @@ def create_or_update_circuit_maintenance(
     maintenance_id = f"{raw_entry.provider.name}-{parser_maintenance.maintenance_id}"[:MAX_MAINTENANCE_NAME_LENGTH]
     try:
         circuit_maintenance_entry = CircuitMaintenance.objects.get(name=maintenance_id)
-        # Using the RawNotification.stamp as the reference to sort because it's the one that takes into account the
-        # source receving time.
-        last_parsed_notification = (
-            circuit_maintenance_entry.parsednotification_set.order_by("raw_notification__stamp").reverse().last()
+        # If a newer notification already updated the CircuitMaintenance, we skip updating it. Only RawNotification.stamp
+        # is compared, because the stamp from the parser is set by the provider and may be less precise (e.g. only a day).
+        newer_notification = (
+            circuit_maintenance_entry.parsednotification_set.filter(raw_notification__stamp__gt=raw_entry.stamp)
+            .select_related("raw_notification")
+            .order_by("-raw_notification__stamp")
+            .first()
         )
-
-        # If the notification is older than the latest one used to update the CircuitMaintenance, we skip updating it
-        parser_maintenance_datetime = datetime.datetime.fromtimestamp(
-            parser_maintenance.stamp, tz=datetime.timezone.utc
-        )
-        if last_parsed_notification and last_parsed_notification.raw_notification.stamp > parser_maintenance_datetime:
+        if newer_notification:
             job.logger.debug(
                 f"Not updating CircuitMaintenance {maintenance_id} because the notification is from "
-                f"{parser_maintenance_datetime}, older than the most recent notification from {last_parsed_notification.raw_notification.stamp}.",
+                f"{raw_entry.stamp}, older than the most recent notification from {newer_notification.raw_notification.stamp}.",
                 extra={"object": circuit_maintenance_entry},
             )
             notification.source.tag_message(job, notification.msg_id, MessageProcessingStatus.OUT_OF_SEQUENCE)

@@ -38,7 +38,12 @@ from .utils import MockedLogger
 
 
 def generate_email_notification(notification_data: dict, source: Source):
-    """Generate email notification text for a provider."""
+    """Generate email notification text for a provider.
+
+    The email is sent at `notification_data["email_date"]`, or at `notification_data["stamp"]` (the time set by the
+    provider in the content) if not defined.
+    """
+    email_date = format_datetime(notification_data.get("email_date", notification_data["stamp"]))
     raw_notification_template = """
 BEGIN:VCALENDAR
 PRODID:Data::ICal 0.16
@@ -66,7 +71,7 @@ END:VCALENDAR
     template = Template(raw_notification_template)
     email_message = EmailMessage()
     email_message["From"] = "Sender <sender@example.com>"
-    email_message["Date"] = format_datetime(notification_data["stamp"])
+    email_message["Date"] = email_date
     email_message["Subject"] = "Test subject " + "1234567890" * 20
     email_message["Content-Type"] = "text/calendar"
     email_message.set_payload(template.render(obj=notification_data).encode("utf-8"))
@@ -78,7 +83,7 @@ END:VCALENDAR
         source=source,
         raw_payload=email_message.as_bytes(),
         provider_type=notification_data["provider"],
-        date=format_datetime(notification_data["stamp"]),
+        date=email_date,
     )
 
 
@@ -508,6 +513,41 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
         self.assertEqual(circuit_maintenance_entry.status, "COMPLETED")
         # Verify that both parsed notifications are linked to the CircuitMaintenance for future reference
         self.assertEqual(len(circuit_maintenance_entry.parsednotification_set.all()), 2)
+
+    def test_update_circuit_maintenance_late_notification_between_others(self):
+        """A late notification is compared with the newest one already processed, not with the oldest."""
+        notifications = []
+        for day, status in ((1, "CONFIRMED"), (3, "COMPLETED"), (2, "IN-PROCESS")):
+            notification_data = get_base_notification_data()
+            notification_data["status"] = status
+            notification_data["stamp"] = datetime(2021, 2, day, 9, 33, 34, tzinfo=timezone.utc)
+            notifications.append(generate_email_notification(notification_data, self.source))
+
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.handler.get_notifications", return_value=notifications
+        ):
+            self.job.run()
+
+        circuit_maintenance_entry = CircuitMaintenance.objects.get()
+        self.assertEqual(circuit_maintenance_entry.status, "COMPLETED")
+        self.assertEqual(circuit_maintenance_entry.parsednotification_set.count(), 3)
+
+    def test_update_circuit_maintenance_provider_stamp_with_day_precision(self):
+        """Several updates on the same day are all applied when the provider only sets the day in the content."""
+        notifications = []
+        for hour, status in ((9, "CONFIRMED"), (12, "RE-SCHEDULED"), (15, "CANCELLED")):
+            notification_data = get_base_notification_data()
+            notification_data["status"] = status
+            notification_data["stamp"] = datetime(2021, 2, 4, tzinfo=timezone.utc)
+            notification_data["email_date"] = datetime(2021, 2, 4, hour, tzinfo=timezone.utc)
+            notifications.append(generate_email_notification(notification_data, self.source))
+
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.handler.get_notifications", return_value=notifications
+        ):
+            self.job.run()
+
+        self.assertEqual(CircuitMaintenance.objects.get().status, "CANCELLED")
 
     def test_update_circuit_maintenance_status_no_change(self):
         """Test update_circuit_maintenance with a "NO-CHANGE" status value."""
