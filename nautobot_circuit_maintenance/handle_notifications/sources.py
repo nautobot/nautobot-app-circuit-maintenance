@@ -491,10 +491,15 @@ class ExchangeWebService(EmailSource):
             since_time = exchangelib.EWSDateTime.fromtimestamp(epoch, tz=exchangelib.UTC)
             mailbox = mailbox.filter(datetime_received__gte=since_time)
 
-        job.logger.debug(message=f"Fetched {mailbox.count()} emails from {self.name} source.")
+        job.logger.debug(f"Fetched {mailbox.count()} emails from {self.name} source.")
 
-        received_notifications = [self.get_notification_from_item(job, item) for item in mailbox]
-        job.logger.debug(message=f"Raw notifications created {len(received_notifications)} from {self.name}.")
+        received_notifications = []
+        for item in mailbox:
+            notification = self.get_notification_from_item(job, item)
+            if notification:
+                received_notifications.append(notification)
+
+        job.logger.debug(f"Raw notifications created {len(received_notifications)} from {self.name}.")
 
         self.close_session()
         return received_notifications
@@ -506,7 +511,7 @@ class ExchangeWebService(EmailSource):
     ) -> Optional[MaintenanceNotification]:
         """Return a MaintenanceNotification derived from a give email item."""
         msg_id = item.id
-        email_source = item.sender.email_address
+        email_source = item.sender.email_address.lower()
 
         provider_type = self.get_provider_type_from_email(email_source)
         if not provider_type:
