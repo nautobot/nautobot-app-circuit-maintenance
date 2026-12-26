@@ -1,0 +1,7 @@
+Fixed late notifications overwriting a Circuit Maintenance that a newer notification had already updated.
+Fixed the Exchange Web Services source failing whenever it retrieved notifications.
+Fixed the Exchange Web Services source ignoring notifications when the sender address contains uppercase letters.
+Fixed the "Find Locations With Circuit Maintenance Overlap" job failing when `overlap_job_exclude_no_impact` is enabled and an overlap is found.
+Fixed `overlap_job_exclude_no_impact` only taking into account the impact of the maintenance that starts first.
+Fixed the "Find Locations With Circuit Maintenance Overlap" job failing when a circuit in maintenance terminates on a cloud network.
+Fixed the dashboard calculating its date ranges from the day the server process started instead of the current day.

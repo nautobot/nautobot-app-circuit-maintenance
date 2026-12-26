@@ -1,1 +1,0 @@
-Fixed the dashboard calculating its date ranges from the day the server process started instead of the current day.

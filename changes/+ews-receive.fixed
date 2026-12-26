@@ -1,2 +1,0 @@
-Fixed the Exchange Web Services source failing whenever it retrieved notifications.
-Fixed the Exchange Web Services source ignoring notifications when the sender address contains uppercase letters.
