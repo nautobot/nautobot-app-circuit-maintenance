@@ -3,15 +3,14 @@
 
 import collections
 
-from django.conf import settings
 from django.utils import timezone
 from nautobot.circuits.models import Circuit
 from nautobot.extras.jobs import Job
 
 from nautobot_circuit_maintenance.choices import CircuitImpactChoices
 from nautobot_circuit_maintenance.models import CircuitImpact, CircuitMaintenance
+from nautobot_circuit_maintenance.utils import get_app_settings
 
-PLUGIN_SETTINGS = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {})
 CIRCUIT_MAINTENANCE_TAG_COLOR = "Purple"
 
 name = "Circuit Maintenance"  # pylint: disable=invalid-name
@@ -112,7 +111,7 @@ class FindLocationsWithMaintenanceOverlap(Job):
         # Query for all of the circuits maintenances that are on going in the future
         today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
         circuit_maintenances = CircuitMaintenance.objects.filter(start_time__gte=today).order_by("start_time")
-        if PLUGIN_SETTINGS.get("overlap_job_exclude_no_impact"):
+        if get_app_settings().get("overlap_job_exclude_no_impact"):
             # An overlap needs an impact on both sides, so maintenances without any impact are left out completely
             impacts = CircuitImpact.objects.exclude(impact=CircuitImpactChoices.NO_IMPACT)
             circuit_maintenances = circuit_maintenances.filter(pk__in=impacts.values("maintenance"))

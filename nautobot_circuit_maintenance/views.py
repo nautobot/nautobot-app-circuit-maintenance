@@ -4,7 +4,6 @@ import datetime
 import logging
 
 import google_auth_oauthlib
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
@@ -36,6 +35,7 @@ from rest_framework.decorators import action
 from nautobot_circuit_maintenance import filters, forms, models, tables
 from nautobot_circuit_maintenance.api import serializers
 from nautobot_circuit_maintenance.handle_notifications.sources import RedirectAuthorize, Source
+from nautobot_circuit_maintenance.utils import get_app_settings
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
         """Extra content method on."""
         today = datetime.date.today()
         # add global aggregations to extra context.
-        n_days = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get("dashboard_n_days")
+        n_days = get_app_settings().get("dashboard_n_days")
         maintenance_in_upcoming_days = self.get_maintenances_next_n_days(start_date=today, n_days=n_days)
 
         # Get historical matrix for number of maintenances, includes calculating the average number per month

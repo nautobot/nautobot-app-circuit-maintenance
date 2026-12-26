@@ -4,11 +4,11 @@ import functools
 from collections import OrderedDict
 from datetime import datetime, timezone
 
-from django.conf import settings
 from nautobot.circuits.models import CircuitTermination
 from prometheus_client.core import GaugeMetricFamily
 
 from .models import CircuitImpact, CircuitMaintenance
+from .utils import get_app_settings
 
 
 def rgetattr(obj, attr, *args):
@@ -23,7 +23,6 @@ def rgetattr(obj, attr, *args):
     return functools.reduce(_getattr, [obj] + attr.split("."))
 
 
-PLUGIN_SETTINGS = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {})
 # REMINDER
 # If we update the list of default labels, we should also update
 # the list of select_related fields for the query in metric_circuit_operational
@@ -44,7 +43,7 @@ def metric_circuit_operational():
     # Circuit in maintenance mode
     circuit_maintenance_status{"circuit": "YYYYYY", provider="ntt", circuit_type="peering", location='YY"} 2.0
     """
-    labels = OrderedDict(PLUGIN_SETTINGS.get("metrics", {}).get("labels_attached", DEFAULT_LABELS))
+    labels = OrderedDict(get_app_settings().get("metrics", {}).get("labels_attached", DEFAULT_LABELS))
 
     gauges = GaugeMetricFamily(
         "circuit_maintenance_status",

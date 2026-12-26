@@ -1,0 +1,1 @@
+Made the app read its settings when they are used, so unit tests can change them with `override_settings`.

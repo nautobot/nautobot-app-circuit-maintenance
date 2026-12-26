@@ -8,12 +8,15 @@ from nautobot.extras.models import Status
 
 from nautobot_circuit_maintenance.choices import CircuitImpactChoices
 from nautobot_circuit_maintenance.models import (
+    MAX_NOTIFICATION_TOTAL_LENGTH,
     CircuitImpact,
     CircuitMaintenance,
     NotificationSource,
     ParsedNotification,
     RawNotification,
 )
+
+from .utils import override_app_settings
 
 
 class CircuitMaintenanceModelTestCase(TestCase):
@@ -94,6 +97,20 @@ class RawNotificationModelTestCase(TestCase):
                 f"WARNING:nautobot_circuit_maintenance.models:Stamp time {stamp} is not consistent, it's in the future.",
                 log_res.output,
             )
+
+    def test_raw_size_is_limited(self):
+        """The setting limits the stored content, but it can't go over the maximum size of the field."""
+        for size, expected in ((10, 10), (MAX_NOTIFICATION_TOTAL_LENGTH + 1, MAX_NOTIFICATION_TOTAL_LENGTH)):
+            with self.subTest(raw_notification_size=size):
+                override_app_settings(self, raw_notification_size=size)
+                raw_notification = RawNotification.objects.create(
+                    raw=b"x" * (MAX_NOTIFICATION_TOTAL_LENGTH + 100),
+                    subject=f"size {size}",
+                    provider=self.provider,
+                    source=self.source,
+                    stamp=datetime.datetime(2021, 1, 1, tzinfo=datetime.timezone.utc),
+                )
+                self.assertEqual(len(raw_notification.raw), expected)
 
     def test_provider_delete_preserves_notifications(self):
         """Deleting a Provider keeps its RawNotifications and ParsedNotifications, with the provider nulled (#157)."""

@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 from unittest import skip
 from unittest.mock import patch
 
-from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import ERROR, SUCCESS, get_messages
 from django.test import TestCase
@@ -29,6 +28,8 @@ from nautobot_circuit_maintenance.models import (
     RawNotification,
 )
 from nautobot_circuit_maintenance.views import CircuitMaintenanceOverview
+
+from .utils import override_app_settings
 
 
 class CircuitMaintenanceTest(ViewTestCases.PrimaryObjectViewTestCase):
@@ -297,8 +298,9 @@ class NotificationSourceTest(
     }
 
     def setUp(self):
-        """Some core tests open every link, and "validate" would wait for a connection to the server to time out."""
         super().setUp()
+        override_app_settings(self, notification_sources=[self.SOURCE_1.copy()])
+        # Some core tests open every link, and "validate" would wait for a connection to the server to time out
         patcher = patch(
             "nautobot_circuit_maintenance.handle_notifications.sources.IMAP.test_authentication",
             return_value=(True, "Test OK"),
@@ -353,7 +355,6 @@ class NotificationSourceTest(
             "secret": "supersecret",
             "url": "imap://example.com",
         }
-        settings.PLUGINS_CONFIG = {"nautobot_circuit_maintenance": {"notification_sources": [cls.SOURCE_1.copy()]}}
         NotificationSource.objects.create(name=cls.SOURCE_1["name"])
 
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.IMAP.test_authentication")
@@ -836,6 +837,19 @@ class DashboardDateTest(TestCase):
             context = CircuitMaintenanceOverview().extra_context()
 
         self.assertEqual(len(context["upcoming_maintenances"]), 1)
+
+    def test_extra_context_uses_configured_days(self):
+        now = datetime.now(timezone.utc)
+        CircuitMaintenance.objects.create(
+            name="maintenance in five days",
+            start_time=now + timedelta(days=5),
+            end_time=now + timedelta(days=5, hours=1),
+        )
+        for n_days, expected in ((3, 0), (10, 1)):
+            with self.subTest(n_days=n_days):
+                override_app_settings(self, dashboard_n_days=n_days)
+                context = CircuitMaintenanceOverview().extra_context()
+                self.assertEqual(len(context["upcoming_maintenances"]), expected)
 
 
 class DashboardTestZeroMaintenances(ModelViewTestCase):

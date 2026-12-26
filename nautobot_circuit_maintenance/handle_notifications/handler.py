@@ -8,7 +8,6 @@ from typing import List, Optional
 
 from circuit_maintenance_parser import Maintenance, NotificationData, ProviderError, init_provider
 from dateutil import parser
-from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from nautobot.circuits.models import Circuit, Provider
@@ -28,13 +27,13 @@ from nautobot_circuit_maintenance.models import (
     ParsedNotification,
     RawNotification,
 )
+from nautobot_circuit_maintenance.utils import get_app_settings
 
 from .sources import MaintenanceNotification, get_notifications
 
 name = "Circuit Maintenance"  # pylint: disable=invalid-name
 
 # pylint: disable=broad-except
-PLUGIN_SETTINGS = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {})
 
 
 def create_circuit_maintenance(
@@ -405,7 +404,7 @@ def get_since_reference(
         since_reference = int(last_raw_notification.last_updated.timestamp())
     else:
         since_reference = int(
-            (now - datetime.timedelta(days=PLUGIN_SETTINGS.get("raw_notification_initial_days_since"))).timestamp()
+            (now - datetime.timedelta(days=get_app_settings().get("raw_notification_initial_days_since"))).timestamp()
         )
     job.logger.info(f"Processing notifications since {since_reference}", extra={"object": last_raw_notification})
     return since_reference
