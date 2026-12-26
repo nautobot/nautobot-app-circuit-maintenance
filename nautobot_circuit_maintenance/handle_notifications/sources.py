@@ -298,7 +298,7 @@ class EmailSource(Source):  # pylint: disable=abstract-method
             job.logger.error(
                 (
                     "Not possible to determine the email sender from "
-                    f'"{self.source_header}: {email_message[self.source_header]}"',
+                    f'"{self.source_header}: {email_message[self.source_header]}"'
                 ),
                 extra={"object": email_message},
             )

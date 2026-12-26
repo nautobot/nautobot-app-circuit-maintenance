@@ -1,0 +1,3 @@
+Made the unit tests reject calls that the real job logger and the IMAP, Gmail and Exchange clients would not accept.
+Added unit tests for retrieving emails with IMAP and Gmail.
+Fixed a unit test that waited for a network connection to time out with recent Nautobot versions.

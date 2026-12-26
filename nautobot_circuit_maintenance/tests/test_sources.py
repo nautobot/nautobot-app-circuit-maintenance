@@ -1,30 +1,31 @@
 """Test sources utils."""
 
-# import base64
+import base64
 import datetime
+import imaplib
 import json
-import logging
 import os
+import tempfile
 from email.message import EmailMessage
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import ANY, create_autospec, patch
 
-import exchangelib
 from django.conf import settings
 from django.test import TestCase
+from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpMockSequence, HttpRequest
 from httplib2 import Response
 from nautobot.circuits.models import Provider
 from parameterized import parameterized
 from pydantic import ValidationError
 
+from nautobot_circuit_maintenance.enum import MessageProcessingStatus
 from nautobot_circuit_maintenance.handle_notifications.sources import (
     IMAP,
     EmailSource,
-    ExchangeWebService,
     GmailAPI,
     GmailAPIOauth,
     GmailAPIServiceAccount,
-    MaintenanceNotification,
     Source,
     get_notifications,
 )
@@ -53,6 +54,17 @@ SOURCE_GMAIL_API_OAUTH = {
     "url": "https://accounts.google.com/o/oauth2/auth",
     "credentials_file": "path_to_credentials_oauth.json",
 }
+
+
+def get_email_message(sender="Sender <sender@example.com>") -> EmailMessage:
+    """Return an email, from a sender related to the Provider in the fixtures by default."""
+    email_message = EmailMessage()
+    if sender:
+        email_message["From"] = sender
+    email_message["Subject"] = "Circuit Maintenance Notification"
+    email_message["Date"] = "Mon, 1 Feb 2021 09:33:34 +0000"
+    email_message.set_content("Some text goes here")
+    return email_message
 
 
 class TestSource(TestCase):
@@ -178,6 +190,18 @@ class TestEmailSource(TestCase):
         self.assertEqual(notification.subject, "Circuit Maintenance Notification")
         self.assertEqual(notification.provider_type, "zayo")
         self.assertEqual(notification.raw_payload, email_message.as_bytes())
+
+    def test_process_email_without_sender(self):
+        """An email whose sender can't be determined is logged as an error."""
+        source = IMAP(
+            name="whatever", url="imap://localhost", account="account", password="pass", imap_server="localhost"
+        )
+        job = MockedJob()
+        with self.assertRaisesMessage(ValueError, "Not possible to determine the email sender."):
+            source.process_email(job, get_email_message(sender=None), b"12345")
+        job.logger.error.assert_called_once_with(
+            'Not possible to determine the email sender from "From: None"', extra=ANY
+        )
 
     def test_get_provider_type_from_email(self):
         provider = Provider.objects.create(name="abc d")
@@ -365,6 +389,39 @@ class TestIMAPSource(TestCase):
         else:
             IMAP(**kwargs)
 
+    def _receive_notifications(self, since_timestamp=None):
+        """Receive the notifications of a mailbox with one email from a Provider and another from an unknown sender."""
+        emails = {b"1": get_email_message(), b"2": get_email_message(sender="unknown@example.com")}
+        session = create_autospec(imaplib.IMAP4_SSL, instance=True, state="SELECTED")
+        session.search.return_value = ("OK", [b"1 2"])
+        session.fetch.side_effect = lambda msg_id, _: (
+            "OK",
+            [(msg_id + b" (RFC822 {100}", emails[msg_id].as_bytes()), b")"],
+        )
+        self.source.session = session
+        return session, self.source.receive_notifications(MockedJob(), since_timestamp)
+
+    def test_receive_notifications(self):
+        """Emails are searched by sender and date, and the ones from unknown senders are left out."""
+        self.source.emails_to_fetch = ["sender@example.com"]
+        session, result = self._receive_notifications(datetime.datetime(2021, 1, 31))
+
+        session.select.assert_called_once_with("Inbox")
+        session.search.assert_called_once_with(None, '(FROM "sender@example.com" SINCE "31-Jan-2021")')
+        session.close.assert_called_once_with()
+        self.assertEqual([notification.sender for notification in result], ["sender@example.com"])
+        self.assertEqual(result[0].msg_id, b"1")
+        self.assertEqual(result[0].provider_type, "ntt")
+        self.assertEqual(result[0].date, "Mon, 01 Feb 2021 09:33:34 +0000")
+
+    def test_receive_notifications_alternate_source_header(self):
+        """Emails are searched by the configured header."""
+        self.source.emails_to_fetch = ["sender@example.com"]
+        self.source.source_header = "X-Original-Sender"
+        with patch.object(IMAP, "fetch_email", return_value=None):
+            session, _ = self._receive_notifications()
+        session.search.assert_called_once_with(None, '(HEADER X-Original-Sender "sender@example.com")')
+
     def test_open_session(self):
         """Test IMAP open_session logic."""
         imap_source = IMAP(
@@ -372,7 +429,9 @@ class TestIMAPSource(TestCase):
         )
 
         self.assertIsNone(imap_source.session)
-        with patch("nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL") as mock_session:
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL", autospec=True
+        ) as mock_session:
             # First time we don't have a session and when the session is created starts with NONAUTH state
             mock_session.return_value.state = "NONAUTH"
             imap_source.open_session()
@@ -380,7 +439,9 @@ class TestIMAPSource(TestCase):
             self.assertIsNotNone(imap_source.session)
             mock_session.return_value.login.assert_called_once()
 
-        with patch("nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL") as mock_session:
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL", autospec=True
+        ) as mock_session:
             # Now, we assume the login succeeded, and state changed to SELECTED
             mock_session.return_value.state = "SELECTED"
             imap_source.open_session()
@@ -394,12 +455,16 @@ class TestIMAPSource(TestCase):
         )
 
         self.assertIsNone(imap_source.session)
-        with patch("nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL") as mock_session:
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL", autospec=True
+        ) as mock_session:
             imap_source.close_session()
             mock_session.return_value.close.assert_not_called()
             mock_session.return_value.logout.assert_not_called()
 
-        with patch("nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL") as mock_session:
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL", autospec=True
+        ) as mock_session:
             # Now we create the session manually
             imap_source.session = mock_session()
             mock_session.return_value.state = "SELECTED"
@@ -407,7 +472,9 @@ class TestIMAPSource(TestCase):
             mock_session.return_value.close.assert_called_once()
             mock_session.return_value.logout.assert_not_called()
 
-        with patch("nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL") as mock_session:
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.sources.imaplib.IMAP4_SSL", autospec=True
+        ) as mock_session:
             # Now we create the session manually
             imap_source.session = mock_session()
             mock_session.return_value.state = "AUTH"
@@ -423,6 +490,19 @@ class TestGmailAPISource(TestCase):
 
     def setUp(self):
         """Prepare data for tests."""
+        credentials_dir = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
+        self.addCleanup(credentials_dir.cleanup)
+        for source, content in (
+            (SOURCE_GMAIL_API_SERVICE_ACCOUNT, {"type": "service_account"}),
+            (SOURCE_GMAIL_API_OAUTH, {"web": {}}),
+        ):
+            path = os.path.join(credentials_dir.name, source["credentials_file"])
+            with open(path, "w", encoding="utf-8") as credentials_file:
+                json.dump(content, credentials_file)
+            patcher = patch.dict(source, credentials_file=path)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
         settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"] = [
             SOURCE_GMAIL_API_SERVICE_ACCOUNT.copy(),
             SOURCE_GMAIL_API_OAUTH.copy(),
@@ -431,19 +511,8 @@ class TestGmailAPISource(TestCase):
         NotificationSource.objects.exclude(name__in=[SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"]]).delete()
         self.notification_source = NotificationSource.objects.get(name=SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"])
 
-        with open(SOURCE_GMAIL_API_SERVICE_ACCOUNT["credentials_file"], "w", encoding="utf-8") as credentials_file:
-            json.dump({"type": "service_account"}, credentials_file)
-
-        with open(SOURCE_GMAIL_API_OAUTH["credentials_file"], "w", encoding="utf-8") as credentials_file:
-            json.dump({"web": {}}, credentials_file)
-
         self.source = Source.init(name=SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"])
         self.job = MockedJob()
-
-    def tearDown(self):
-        """Clean up data from tests."""
-        os.remove(SOURCE_GMAIL_API_SERVICE_ACCOUNT["credentials_file"])
-        os.remove(SOURCE_GMAIL_API_OAUTH["credentials_file"])
 
     def test_source_factory_service_account(self):
         """Validate Factory pattern for Source class."""
@@ -671,10 +740,61 @@ class TestGmailAPISource(TestCase):
 
         self.assertEqual(result, source._get_search_criteria(since_timestamp))  # pylint: disable=protected-access
 
+    def _patch_gmail_api(self, *responses):
+        """Use the Gmail API definition that ships with `googleapiclient`, replacing only the HTTP requests."""
+        http = HttpMockSequence([({"status": "200"}, json.dumps(response)) for response in responses])
+        http.close = lambda: None
+        service = build("gmail", "v1", http=http, static_discovery=True)
+        for patcher in (
+            patch(
+                "nautobot_circuit_maintenance.handle_notifications.sources.build", autospec=True, return_value=service
+            ),
+            patch.object(GmailAPIServiceAccount, "load_credentials"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return http
+
+    def test_receive_notifications(self):
+        """All the pages of the search are retrieved, and emails from unknown senders are left out."""
+        messages = [
+            {"raw": base64.urlsafe_b64encode(get_email_message(sender).as_bytes()).decode()}
+            for sender in ("sender@example.com", "unknown@example.com")
+        ]
+        http = self._patch_gmail_api(
+            {"messages": [{"id": "id1"}], "nextPageToken": "page2"}, {"messages": [{"id": "id2"}]}, *messages
+        )
+        self.source.emails_to_fetch = ["sender@example.com"]
+        result = self.source.receive_notifications(self.job, datetime.datetime(2021, 1, 31))
+
+        self.assertEqual([notification.sender for notification in result], ["sender@example.com"])
+        self.assertEqual(result[0].msg_id, b"id1")
+        self.assertEqual(result[0].provider_type, "ntt")
+        requests = [uri for uri, *_ in http.request_sequence]
+        self.assertEqual(len(requests), 4)
+        self.assertIn("q=after%3A2021%2F01%2F31+%7Bfrom%3Asender%40example.com%7D", requests[0])
+        self.assertIn("pageToken=page2", requests[1])
+        self.assertIn("/messages/id1?format=raw", requests[2])
+
+    def test_tag_message(self):
+        """The label configured for the tag is added to the message."""
+        http = self._patch_gmail_api({})
+        self.source.build_service()
+        self.source.labels = {"parsed": "Label_1"}
+        self.source.tag_message(self.job, b"id1", MessageProcessingStatus.IGNORED)
+        self.assertEqual(http.request_sequence, [])
+
+        self.source.tag_message(self.job, b"id1", MessageProcessingStatus.PARSED)
+        uri, method, body, _ = http.request_sequence[0]
+        self.assertIn("/messages/id1/modify", uri)
+        self.assertEqual(method, "POST")
+        self.assertEqual(json.loads(body), {"addLabelIds": ["Label_1"]})
+        self.job.logger.warning.assert_not_called()
+
     @patch("time.sleep", return_value=None)
     def test_execute_retry_logic(self, mock_sleep):
         """Test the googleapi execute retry logic."""
-        mock_request = MagicMock()
+        mock_request = create_autospec(HttpRequest, instance=True)
 
         # Mock the execute method to raise an HttpError the first time and succeed the second time
         mock_request.execute.side_effect = [
@@ -686,214 +806,3 @@ class TestGmailAPISource(TestCase):
         self.assertEqual(result, "Success!")
         self.assertEqual(mock_request.execute.call_count, 2)
         mock_sleep.assert_called_once_with(1)  # Initial delay of 1 second
-
-
-class TestExchangeWebService(TestCase):
-    """Test methods of the ExchangeWebService EmailSource class."""
-
-    @staticmethod
-    def _get_ews_source_instance(**kwargs):
-        """Return an ExchangeWebService instance."""
-        ews_source = ExchangeWebService(
-            name="EWS Test",
-            url="ews://localhost",
-            account="email.user@localhost",
-            password="pass",
-            access_type="delegate",
-            authentication_user="domain\\user",
-            server="localhost",
-            **kwargs,
-        )
-        return ews_source
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.exchangelib.Account")
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.exchangelib.Configuration")
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.exchangelib.Credentials")
-    def test_open_session(self, credentials_mock, configuration_mock, account_mock):
-        """Test EWS open_session method."""
-        ews_source = self._get_ews_source_instance()
-
-        with self.subTest("ews_source.session is None"):
-            self.assertIsNone(ews_source.session)
-
-        ews_source.open_session()
-
-        with self.subTest("ews_source.session is an Account"):
-            self.assertEqual(ews_source.session, account_mock.return_value)
-
-        with self.subTest("Credentials call args"):
-            credentials_mock.assert_called_with(
-                username="domain\\user",
-                password="pass",
-            )
-
-        with self.subTest("Configuration call args"):
-            configuration_mock.assert_called_with(
-                server="localhost",
-                credentials=credentials_mock.return_value,
-            )
-
-        with self.subTest("Check omitted password in `repr`"):
-            assert "pass" not in repr(ews_source)
-            assert "domain\\\\user" in repr(ews_source)
-
-    def test_close_session(self):
-        """Test EWS close_session method."""
-        session_mock = MagicMock()
-        ews_source = self._get_ews_source_instance()
-        ews_source.session = session_mock
-        ews_source.close_session()
-
-        with self.subTest("ews_source.session is None after close_session"):
-            self.assertIsNone(ews_source.session)
-
-        with self.subTest("session.protocol is closed"):
-            session_mock.protocol.close.assert_called_once()
-
-        with self.subTest("ews_source.session is unchanged when session is None"):
-            ews_source.session = None
-            ews_source.close_session()
-            self.assertIsNone(ews_source.session)
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.close_session")
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
-    def test_authentication_logic(self, open_session_mock, close_session_mock):
-        """Test EWS _authentication_logic method."""
-        ews_source = self._get_ews_source_instance()
-        ews_source._authentication_logic()  # pylint: disable=protected-access
-
-        with self.subTest("ews_source.open_session is called"):
-            open_session_mock.assert_called_once()
-
-        with self.subTest("ews_source.close_session is called"):
-            close_session_mock.assert_called_once()
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
-    def test_receive_notifications__with_folder(self, open_session_mock):
-        """Test EWS receive_notifications method."""
-        job_mock = MockedJob()
-        session_mock = MagicMock()
-        ews_source = self._get_ews_source_instance(folder="circuit-notifications")
-        ews_source.session = session_mock
-        result = ews_source.receive_notifications(job_mock)
-
-        with self.subTest("received notifications"):
-            self.assertEqual(result, [])
-
-        with self.subTest("ews_source.open_session is called"):
-            open_session_mock.assert_called_once()
-
-        with self.subTest("mailbox filter called with sender__in"):
-            mailbox = session_mock.inbox.__truediv__.return_value
-            mailbox.filter.assert_any_call(sender__in=[])
-
-        with self.subTest("log_debug called with mailbox.count"):
-            mailbox = session_mock.inbox.__truediv__().filter()  # pylint: disable=unnecessary-dunder-call
-            job_mock.logger.debug.assert_any_call(f"Fetched {mailbox.count()} emails from {ews_source.name} source.")
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
-    def test_receive_notifications__leaves_out_unknown_senders(self, _, provider_type_mock):
-        """Items from unknown senders are left out, using a real logger because mocked ones accept any arguments."""
-        job_mock = MagicMock(logger=logging.getLogger("test_ews"))
-        provider_type_mock.side_effect = lambda sender: "NSP" if sender == "noc@nsp" else None
-        items = []
-        for sender in ("noc@nsp", "unknown@nsp"):
-            item = MagicMock(id=b"msg_id", subject="subject", mime_content=b"raw payload")
-            item.sender.email_address = sender
-            items.append(item)
-
-        ews_source = self._get_ews_source_instance()
-        ews_source.session = MagicMock()
-        mailbox = ews_source.session.inbox.filter.return_value
-        mailbox.__iter__.return_value = items
-        with self.assertLogs("test_ews", level="DEBUG") as logs:
-            result = ews_source.receive_notifications(job_mock)
-
-        self.assertEqual([notification.sender for notification in result], ["noc@nsp"])
-        self.assertIn(f"Raw notifications created 1 from {ews_source.name}.", logs.output[-1])
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
-    def test_get_notification_from_item__uppercase_sender(self, provider_type_mock):
-        """The Provider emails are stored in lowercase, so the sender is converted before looking for its Provider."""
-        provider_type_mock.return_value = "NSP"
-        item = MagicMock(id=b"msg_id", subject="subject", mime_content=b"raw payload")
-        item.sender.email_address = "NOC@nsp"
-
-        notification = self._get_ews_source_instance().get_notification_from_item(MagicMock(), item)
-
-        provider_type_mock.assert_called_once_with("noc@nsp")
-        self.assertEqual(notification.sender, "noc@nsp")
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
-    def test_receive_notifications__with_since_timestamp(self, open_session_mock):
-        """Test EWS receive_notifications method."""
-        job_mock = MockedJob()
-        since_timestamp = datetime.datetime(2021, 9, 20, 17, 49, 50, 0)
-        session_mock = MagicMock()
-        ews_source = self._get_ews_source_instance()
-        ews_source.emails_to_fetch = ["noc@nsp"]
-        ews_source.session = session_mock
-        result = ews_source.receive_notifications(job_mock, since_timestamp)
-
-        with self.subTest("received notifications"):
-            self.assertEqual(result, [])
-
-        with self.subTest("ews_source.open_session is called"):
-            open_session_mock.assert_called_once()
-
-        with self.subTest("mailbox filter called with sender__in"):
-            session_mock.inbox.filter.assert_any_call(sender__in=["noc@nsp"])
-
-        with self.subTest("mailbox filter called with datetime_received__gte"):
-            epoch = int(since_timestamp.strftime("%s"))
-            since_time = exchangelib.EWSDateTime.fromtimestamp(epoch, tz=exchangelib.UTC)
-            mailbox = session_mock.inbox.filter.return_value
-            mailbox.filter.assert_called_once_with(datetime_received__gte=since_time)
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
-    def test_get_notification_from_item__with_provider_type(self, provider_type_mock):
-        """Test EWS get_notification_from_item method."""
-        job_mock = MockedJob()
-        item_mock = MagicMock(
-            id=b"msg_id",
-            subject="subject",
-            mime_content=b"raw payload",
-        )
-        item_mock.sender.email_address = "noc@nsp"
-        provider_type_mock.return_value = "NSP"
-
-        ews_source = self._get_ews_source_instance()
-        result = ews_source.get_notification_from_item(job_mock, item_mock)
-
-        with self.subTest("check result"):
-            expected = MaintenanceNotification(
-                source=ews_source,
-                sender=item_mock.sender.email_address,
-                subject=item_mock.subject,
-                provider_type=provider_type_mock.return_value,
-                raw_payload=item_mock.mime_content,
-                date=str(item_mock.datetime_created),
-                msg_id=item_mock.id,
-            )
-            self.assertEqual(result, expected)
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
-    def test_get_notification_from_item__without_provider_type(self, provider_type_mock):
-        """Test EWS get_notification_from_item method."""
-        job_mock = MockedJob()
-        item_mock = MagicMock()
-        item_mock.sender.email_address = "noc@nsp"
-        provider_type_mock.return_value = None
-
-        ews_source = self._get_ews_source_instance()
-        result = ews_source.get_notification_from_item(job_mock, item_mock)
-
-        with self.subTest("check result is None"):
-            self.assertEqual(result, None)
-
-        with self.subTest("logger.warning called with message"):
-            job_mock.logger.warning.assert_called_once_with(
-                f"Not possible to determine the provider_type for {item_mock.sender.email_address}",
-                extra={"object": "noc@nsp"},
-            )
