@@ -50,9 +50,9 @@ PRODID:Data::ICal 0.16
 VERSION:2.0
 BEGIN:VEVENT
 DESCRIPTION:{{ obj.provider }} URGENT Maintenance Notification: {{ obj.status }} [{{ obj.name }}] Please refer to the email notification for more details regarding maintenance or outage reason and impact.
-DTEND:20210808T071300Z
+DTEND:{{ obj.end | default("20210808T071300Z") }}
 DTSTAMP:{{ obj.stamp.strftime("%Y%m%dT%H%M%SZ") }}
-DTSTART:20210808T050000Z
+DTSTART:{{ obj.start | default("20210808T050000Z") }}
 SEQUENCE:1
 SUMMARY:{{ obj.provider }} URGENT Maintenance Notification: {{ obj.status }} [{{ obj.name }}]
 UID:{{ obj.name }}

@@ -1,0 +1,1 @@
+Added unit tests for the rules that the notification pipeline follows, such as giving the same result whatever the order of the notifications.
