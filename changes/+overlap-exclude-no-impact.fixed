@@ -1,0 +1,3 @@
+Fixed the "Find Locations With Circuit Maintenance Overlap" job failing when `overlap_job_exclude_no_impact` is enabled and an overlap is found.
+Fixed `overlap_job_exclude_no_impact` only taking into account the impact of the maintenance that starts first.
+Fixed the "Find Locations With Circuit Maintenance Overlap" job failing when a circuit in maintenance terminates on a cloud network.

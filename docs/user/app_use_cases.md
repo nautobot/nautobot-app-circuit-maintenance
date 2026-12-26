@@ -274,6 +274,6 @@ Attributes:
 
 ### Circuit Overlap Job
 
-The circuit overlap job that gets included with the Circuit Maintenance App is a job that is going to search for possible overlapping maintenances, which **may** cause an outage of a location. The variable `overlap_job_exclude_no_impact ` controls on the check if a maintenance notification has an expected impact. Default is `False` for this setting, that any maintenance notification will be alerted on within the Nautobot Job.
+The circuit overlap job that gets included with the Circuit Maintenance App is a job that is going to search for possible overlapping maintenances, which **may** cause an outage of a location. The variable `overlap_job_exclude_no_impact` controls whether the expected impact is taken into account. The default is `False`, so every overlap is reported. When it is `True`, maintenances where every circuit has a `NO-IMPACT` impact are ignored, so an overlap is only reported when both maintenances have an expected impact.
 
 Use the Job regularly to search for overlapping maintenance and review any log message that has a Warning level that will indicate that there is a possible overlapping maintenance.
