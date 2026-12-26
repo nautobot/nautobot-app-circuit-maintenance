@@ -55,17 +55,17 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
     table = tables.CircuitMaintenanceTable
     template_name = "nautobot_circuit_maintenance/circuit_maintenance_overview.html"
     queryset = models.CircuitMaintenance.objects.all()  # Needs to remain all objects, otherwise other calcs will fail.
-    today = datetime.date.today()
     extra_content = None
 
     def extra_context(self):
         """Extra content method on."""
+        today = datetime.date.today()
         # add global aggregations to extra context.
         n_days = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get("dashboard_n_days")
-        maintenance_in_upcoming_days = self.get_maintenances_next_n_days(start_date=self.today, n_days=n_days)
+        maintenance_in_upcoming_days = self.get_maintenances_next_n_days(start_date=today, n_days=n_days)
 
         # Get historical matrix for number of maintenances, includes calculating the average number per month
-        historical_matrix = self._get_historical_matrix(start_date=self.today)
+        historical_matrix = self._get_historical_matrix(start_date=today)
 
         ###############################################################
         # Get Average duration for the maintenances
@@ -85,12 +85,12 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
             average_maintenance_duration = "No maintenances found."
 
         # Get count of upcoming maintenances
-        future_maintenance_count = self.calculate_future_maintenances(start_date=self.today)
+        future_maintenance_count = self.calculate_future_maintenances(start_date=today)
 
         circuit_object_count = Circuit.objects.count()
         if circuit_object_count > 0:
             circuit_count_ratio = round(
-                len(self.get_maintenances_next_n_days(start_date=self.today, n_days=n_days)) / circuit_object_count,
+                len(self.get_maintenances_next_n_days(start_date=today, n_days=n_days)) / circuit_object_count,
                 2,
             )
         else:
