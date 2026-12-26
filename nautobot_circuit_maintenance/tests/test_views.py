@@ -1,4 +1,3 @@
-# TBD: Review skipped tests
 # pylint: disable=duplicate-code,too-many-public-methods
 """Test for Circuit Maintenace Views."""
 
@@ -40,21 +39,6 @@ class CircuitMaintenanceTest(ViewTestCases.PrimaryObjectViewTestCase):
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
 
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_notes(self):
-        pass
-
-    @skip("Issue https://github.com/nautobot/nautobot/issues/3419")
-    def test_queryset_to_csv(self):
-        pass
-
     @classmethod
     def setUpTestData(cls):
         """Setup environment for testing."""
@@ -79,50 +63,36 @@ class CircuitMaintenanceTest(ViewTestCases.PrimaryObjectViewTestCase):
 
         cls.form_data = {
             "name": "UT-TEST-10",
-            "start_time": "2020-10-06 10:00:00Z",
-            "end_time": "2020-10-06 12:00:00Z",
+            "start_time": datetime(2020, 10, 6, 10, tzinfo=timezone.utc),
+            "end_time": datetime(2020, 10, 6, 12, tzinfo=timezone.utc),
             "description": "TEST 0 descr",
             "status": "TENTATIVE",
         }
-
-        cls.csv_data = (
-            "name,start_time,end_time,description,status",
-            "UT-TEST-20,2020-10-06T10:00:00Z,2020-10-06T12:00:00Z,TEST 20 descr,TENTATIVE",
-            "UT-TEST-21,2020-10-06T10:00:00Z,2020-10-06T12:00:00Z,TEST 21 descr,TENTATIVE",
-            "UT-TEST-22,2020-10-06T10:00:00Z,2020-10-06T12:00:00Z,TEST 22 descr,TENTATIVE",
-        )
 
         cls.bulk_edit_data = {
             "status": "CANCELLED",
         }
 
 
-class CircuitImpactTest(ViewTestCases.OrganizationalObjectViewTestCase):
+class CircuitImpactTest(
+    ViewTestCases.GetObjectViewTestCase,
+    ViewTestCases.GetObjectChangelogViewTestCase,
+    ViewTestCases.GetObjectNotesViewTestCase,
+    ViewTestCases.CreateObjectViewTestCase,
+    ViewTestCases.EditObjectViewTestCase,
+    ViewTestCases.DeleteObjectViewTestCase,
+    ViewTestCases.ListObjectsViewTestCase,
+    # Only in Nautobot 3.1.0, BulkRenameObjectsViewTestCase skips every test of a model without a `name`. When 3.1.0 is
+    # no longer supported, replace this list with OrganizationalObjectViewTestCase and BulkEditObjectsViewTestCase.
+    ViewTestCases.BulkDeleteObjectsViewTestCase,
+    getattr(ViewTestCases, "GetObjectOverviewViewTestCase", ModelViewTestCase),  # Added in Nautobot 3.3
+):
     """View tests for CircuitImpact."""
 
     model = CircuitImpact
 
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
-
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_notes(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_list_objects_unknown_filter_no_strict_filtering(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_list_objects_unknown_filter_strict_filtering(self):
-        pass
 
     @classmethod
     def setUpTestData(cls):
@@ -173,60 +143,36 @@ class CircuitImpactTest(ViewTestCases.OrganizationalObjectViewTestCase):
         )
 
         cls.form_data = {
-            "maintenance": maintenances[0],
-            "circuit": circuits[1],
+            "maintenance": maintenances[0].pk,
+            "circuit": circuits[1].pk,
             "impact": "NO-IMPACT",
         }
 
-        cls.csv_data = (
-            "maintenance,circuit,impact",
-            f"{maintenances[0].name},{circuits[2].composite_key},NO-IMPACT",
-            f"{maintenances[0].name},{circuits[3].composite_key},OUTAGE",
-            f"{maintenances[0].name},{circuits[4].composite_key},DEGRADED",
-        )
-
         cls.bulk_edit_data = {
-            "impact": "OUTAGE",
+            "impact": "NO-IMPACT",
         }
 
-    def test_list_objects_with_constrained_permission(self):
-        """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
 
-
-class NoteTest(ViewTestCases.OrganizationalObjectViewTestCase):
+class NoteTest(
+    ViewTestCases.GetObjectViewTestCase,
+    ViewTestCases.GetObjectChangelogViewTestCase,
+    ViewTestCases.GetObjectNotesViewTestCase,
+    ViewTestCases.CreateObjectViewTestCase,
+    ViewTestCases.EditObjectViewTestCase,
+    ViewTestCases.DeleteObjectViewTestCase,
+    ViewTestCases.ListObjectsViewTestCase,
+    ViewTestCases.BulkEditObjectsViewTestCase,
+    # Only in Nautobot 3.1.0, BulkRenameObjectsViewTestCase skips every test of a model without a `name`. When 3.1.0 is
+    # no longer supported, replace this list with OrganizationalObjectViewTestCase and BulkEditObjectsViewTestCase.
+    ViewTestCases.BulkDeleteObjectsViewTestCase,
+    getattr(ViewTestCases, "GetObjectOverviewViewTestCase", ModelViewTestCase),  # Added in Nautobot 3.3
+):
     """View tests for Note."""
 
     model = Note
 
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
-
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_anonymous(self):
-        pass
-
-    @skip("Not Implemented")
-    def test_list_objects_unknown_filter_no_strict_filtering(self):
-        pass
-
-    @skip("Not Implemented")
-    def test_list_objects_unknown_filter_strict_filtering(self):
-        pass
-
-    @skip("Not Implemented")
-    def test_get_object_notes(self):
-        pass
-
-    @skip("Issue https://github.com/nautobot/nautobot/issues/3419")
-    def test_queryset_to_csv(self):
-        pass
 
     @classmethod
     def setUpTestData(cls):
@@ -240,18 +186,9 @@ class NoteTest(ViewTestCases.OrganizationalObjectViewTestCase):
         Note.objects.create(maintenance=maintenance, title="Note 1", comment="comment 1")
         Note.objects.create(maintenance=maintenance, title="Note 2", comment="comment 2")
 
-        cls.form_data = {"maintenance": maintenance, "title": "Note 3", "level": "INFO", "comment": "comment 3"}
-
-        cls.csv_data = (
-            "maintenance,title,level,comment",
-            f"{maintenance.name},Note 4,INFO,comment 4",
-            f"{maintenance.name},Note 5,INFO,comment 5",
-        )
+        cls.form_data = {"maintenance": maintenance.pk, "title": "Note 3", "level": "INFO", "comment": "comment 3"}
 
         cls.bulk_edit_data = {"level": "WARNING"}
-
-    def test_list_objects_with_constrained_permission(self):
-        """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
 
     def test_bulk_edit_form_accepts_level_only(self):
         """Bulk editing only `level` validates without supplying `title` or `comment`."""
@@ -311,17 +248,6 @@ class NotificationSourceTest(
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
 
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_anonymous(self):
-        pass
-
     @classmethod
     def setUpTestData(cls):
         """Setup environment for testing."""
@@ -338,16 +264,8 @@ class NotificationSourceTest(
         notificationsource_1.providers.set(providers)
         notificationsource_2.providers.set(providers)
 
-        cls.form_data = {
-            "name": "whatever 3",
-            "providers": providers,
-        }
-
-        cls.csv_data = (
-            "name",
-            "whatever 4",
-            "whatever 5",
-        )
+        # The name comes from the settings, so it can't be edited
+        cls.form_data = {"providers": [providers[0].pk]}
 
         cls.SOURCE_1 = {
             "name": "example",
@@ -539,9 +457,6 @@ class NotificationSourceTest(
         self.assertIn("Failed to initialize source", response.context["source_details"]["Authentication Status"])
         self.assertBodyContains(response, "Failed to initialize source")
 
-    def test_list_objects_with_constrained_permission(self):
-        """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
-
 
 class RawNotificationTest(
     ViewTestCases.GetObjectViewTestCase,
@@ -559,9 +474,6 @@ class RawNotificationTest(
 
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
-
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
 
     @classmethod
     def setUpTestData(cls):
@@ -599,17 +511,6 @@ class RawNotificationTest(
             stamp=datetime.now(timezone.utc),
         )
 
-    def test_list_objects_with_constrained_permission(self):
-        """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_anonymous(self):
-        pass
-
     def test_get_object_without_provider(self):
         """A RawNotification whose Provider was deleted renders a placeholder instead of a broken link (#157)."""
         raw_notification = RawNotification.objects.create(
@@ -626,9 +527,11 @@ class RawNotificationTest(
         self.assertHttpStatus(response, 200)
         self.assertNotIn('<a href="">None</a>', response.content.decode(response.charset))
 
-    @skip(
-        "TODO: This test is failing due to the detail view not having any buttons. We should add the relevant buttons when changing to NautobotUIViewSet views."
-    )
+    @skip("The page has no Change Log tab, because `RawNotificationUIViewSet` has no changelog view.")
+    def test_get_object_anonymous(self):
+        pass
+
+    @skip("The page has no buttons, because its template leaves the `buttons` block empty.")
     def test_has_timestamps_and_buttons(self):
         pass
 
@@ -649,9 +552,6 @@ class ParsedNotificationTest(
 
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
-
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
 
     @classmethod
     def setUpTestData(cls):
@@ -693,11 +593,11 @@ class ParsedNotificationTest(
             maintenance=circuit_maintenance_2, raw_notification=raw_notification_2, json="{}"
         )
 
-    @skip("Not implemented yet.")
+    @skip("The page has no Advanced tab, because its template replaces the `header` block, which contains the tabs.")
     def test_has_advanced_tab(self):
         pass
 
-    @skip("Not implemented yet.")
+    @skip("The page has no Change Log tab: there is no changelog view, and its template replaces the tabs.")
     def test_get_object_anonymous(self):
         pass
 
@@ -709,9 +609,6 @@ class DashboardTest(ModelViewTestCase):
 
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
-
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
 
     @classmethod
     def setUpTestData(cls):
@@ -859,9 +756,6 @@ class DashboardTestZeroMaintenances(ModelViewTestCase):
 
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
-
-    def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
-        """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
 
     @classmethod
     def setUpTestData(cls):

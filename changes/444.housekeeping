@@ -1,0 +1,2 @@
+Enabled the view tests that were skipped or replaced with empty ones, and gave a specific reason to the four that remain skipped.
+Fixed the view tests for Notes and Circuit Impacts, which did not run with Nautobot 3.1.0.
