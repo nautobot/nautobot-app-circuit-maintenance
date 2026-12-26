@@ -62,6 +62,7 @@ Testing standards include the following expectations:
 - Tests should be written using Nautobot's base test cases and follow existing project patterns.
 - Existing tests **must not be broken** by a pull request.
 - Pull requests that reduce overall test coverage may be requested to add additional tests before approval.
+- `invoke tests` fails if the overall coverage is below the minimum in `pyproject.toml` (`fail_under`). In CI, the step "Generate Coverage Comment" of a pull request to `develop` fails, and its log has the percentage. Raise that minimum when the coverage grows.
 - Tests are expected to pass locally and in CI before a pull request is merged.
 
 ### Backporting to Older Releases

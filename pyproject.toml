@@ -174,6 +174,12 @@ include = [
     "nautobot_circuit_maintenance/*",
 ]
 
+[tool.coverage.report]
+# Raise it when the coverage grows, and don't lower it to get a change merged
+fail_under = 91
+# Without decimals, 90.6% would be rounded up and pass
+precision = 2
+
 [tool.pymarkdown]
 plugins.selectively_enable_rules = true
 plugins.blanks-around-lists.enabled = true
