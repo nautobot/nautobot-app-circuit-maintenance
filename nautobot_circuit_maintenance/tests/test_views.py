@@ -2,13 +2,15 @@
 # pylint: disable=duplicate-code,too-many-public-methods
 """Test for Circuit Maintenace Views."""
 
-from datetime import datetime, timezone
+import datetime as datetime_module
+from datetime import datetime, timedelta, timezone
 from unittest import skip
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import ERROR, SUCCESS, get_messages
+from django.test import TestCase
 from django.urls import reverse
 from nautobot.circuits.models import Circuit, CircuitType, Provider
 from nautobot.core.testing import ModelViewTestCase, ViewTestCases
@@ -813,6 +815,23 @@ class DashboardTest(ModelViewTestCase):
         result = test_object.get_maintenances_per_month()
 
         self.assertEqual(expected_result, result)
+
+
+class DashboardDateTest(TestCase):
+    """The dashboard follows the current date, not the date the server process started."""
+
+    def test_extra_context_uses_current_date(self):
+        now = datetime.now(timezone.utc) + timedelta(days=400)
+        CircuitMaintenance.objects.create(
+            name="future maintenance",
+            start_time=now + timedelta(days=2),
+            end_time=now + timedelta(days=2, hours=1),
+        )
+        with patch("nautobot_circuit_maintenance.views.datetime", wraps=datetime_module) as mock_datetime:
+            mock_datetime.date.today.return_value = now.date()
+            context = CircuitMaintenanceOverview().extra_context()
+
+        self.assertEqual(len(context["upcoming_maintenances"]), 1)
 
 
 class DashboardTestZeroMaintenances(ModelViewTestCase):

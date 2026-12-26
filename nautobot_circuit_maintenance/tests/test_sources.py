@@ -3,6 +3,7 @@
 # import base64
 import datetime
 import json
+import logging
 import os
 from email.message import EmailMessage
 from unittest.mock import ANY, MagicMock, patch
@@ -788,9 +789,41 @@ class TestExchangeWebService(TestCase):
 
         with self.subTest("log_debug called with mailbox.count"):
             mailbox = session_mock.inbox.__truediv__().filter()  # pylint: disable=unnecessary-dunder-call
-            job_mock.logger.debug.assert_any_call(
-                message=f"Fetched {mailbox.count()} emails from {ews_source.name} source."
-            )
+            job_mock.logger.debug.assert_any_call(f"Fetched {mailbox.count()} emails from {ews_source.name} source.")
+
+    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
+    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
+    def test_receive_notifications__leaves_out_unknown_senders(self, _, provider_type_mock):
+        """Items from unknown senders are left out, using a real logger because mocked ones accept any arguments."""
+        job_mock = MagicMock(logger=logging.getLogger("test_ews"))
+        provider_type_mock.side_effect = lambda sender: "NSP" if sender == "noc@nsp" else None
+        items = []
+        for sender in ("noc@nsp", "unknown@nsp"):
+            item = MagicMock(id=b"msg_id", subject="subject", mime_content=b"raw payload")
+            item.sender.email_address = sender
+            items.append(item)
+
+        ews_source = self._get_ews_source_instance()
+        ews_source.session = MagicMock()
+        mailbox = ews_source.session.inbox.filter.return_value
+        mailbox.__iter__.return_value = items
+        with self.assertLogs("test_ews", level="DEBUG") as logs:
+            result = ews_source.receive_notifications(job_mock)
+
+        self.assertEqual([notification.sender for notification in result], ["noc@nsp"])
+        self.assertIn(f"Raw notifications created 1 from {ews_source.name}.", logs.output[-1])
+
+    @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
+    def test_get_notification_from_item__uppercase_sender(self, provider_type_mock):
+        """The Provider emails are stored in lowercase, so the sender is converted before looking for its Provider."""
+        provider_type_mock.return_value = "NSP"
+        item = MagicMock(id=b"msg_id", subject="subject", mime_content=b"raw payload")
+        item.sender.email_address = "NOC@nsp"
+
+        notification = self._get_ews_source_instance().get_notification_from_item(MagicMock(), item)
+
+        provider_type_mock.assert_called_once_with("noc@nsp")
+        self.assertEqual(notification.sender, "noc@nsp")
 
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
     def test_receive_notifications__with_since_timestamp(self, open_session_mock):
