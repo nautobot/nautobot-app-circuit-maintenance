@@ -12,7 +12,7 @@ from nautobot.apps.testing import TestCase
 
 from nautobot_circuit_maintenance.handle_notifications.sources import ExchangeWebService, MaintenanceNotification
 
-from .utils import MockedJob
+from .utils import MockedJob, assert_called_with_substring
 
 
 class TestExchangeWebService(TestCase):
@@ -46,13 +46,13 @@ class TestExchangeWebService(TestCase):
         return SimpleNamespace(inbox=inbox, protocol=create_autospec(BaseProtocol, instance=True))
 
     @staticmethod
-    def _get_item(sender="noc@nsp"):
+    def _get_item(sender="noc@nsp", subject="subject", mime_content=b"raw payload"):
         """Return an email as `exchangelib` does."""
         return exchangelib.Message(
             id="msg_id",
-            sender=exchangelib.Mailbox(email_address=sender),
-            subject="subject",
-            mime_content=b"raw payload",
+            sender=exchangelib.Mailbox(email_address=sender) if sender else None,
+            subject=subject,
+            mime_content=mime_content,
             datetime_created=exchangelib.EWSDateTime(2021, 2, 1, 9, 33, 34, tzinfo=exchangelib.UTC),
         )
 
@@ -143,16 +143,25 @@ class TestExchangeWebService(TestCase):
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
     def test_receive_notifications__leaves_out_unknown_senders(self, _, provider_type_mock):
-        """Items from unknown senders are left out."""
+        """Items from unknown senders, or that can't be read, don't stop the rest."""
         job_mock = MockedJob()
         provider_type_mock.side_effect = lambda sender: "NSP" if sender == "noc@nsp" else None
 
         ews_source = self._get_ews_source_instance()
-        ews_source.session = self._get_session(self._get_item(), self._get_item(sender="unknown@nsp"))
+        ews_source.session = self._get_session(
+            self._get_item(sender=None),
+            exchangelib.errors.ErrorItemCorrupt("corrupt"),
+            self._get_item(mime_content=None),
+            self._get_item(subject=None),
+            self._get_item(sender="unknown@nsp"),
+            self._get_item(),
+        )
         result = ews_source.receive_notifications(job_mock)
 
-        self.assertEqual([notification.sender for notification in result], ["noc@nsp"])
-        job_mock.logger.debug.assert_called_with(f"Raw notifications created 1 from {ews_source.name}.")
+        self.assertEqual([notification.sender for notification in result], ["noc@nsp", "noc@nsp"])
+        self.assertEqual([notification.subject for notification in result], ["(no subject)", "subject"])
+        assert_called_with_substring(job_mock.logger.error, f"Skipping email 'msg_id' from {ews_source.name}")
+        job_mock.logger.debug.assert_called_with(f"Raw notifications created 2 from {ews_source.name}.")
 
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.get_provider_type_from_email")
     def test_get_notification_from_item__uppercase_sender(self, provider_type_mock):

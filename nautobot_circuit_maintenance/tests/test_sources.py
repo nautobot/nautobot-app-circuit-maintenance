@@ -6,6 +6,7 @@ import imaplib
 import json
 import os
 import tempfile
+from email import message_from_bytes
 from email.message import EmailMessage
 from unittest.mock import ANY, create_autospec, patch
 
@@ -56,13 +57,19 @@ SOURCE_GMAIL_API_OAUTH = {
 }
 
 
-def get_email_message(sender="Sender <sender@example.com>") -> EmailMessage:
+def get_email_message(
+    sender="Sender <sender@example.com>",
+    subject="Circuit Maintenance Notification",
+    date="Mon, 1 Feb 2021 09:33:34 +0000",
+) -> EmailMessage:
     """Return an email, from a sender related to the Provider in the fixtures by default."""
     email_message = EmailMessage()
     if sender:
         email_message["From"] = sender
-    email_message["Subject"] = "Circuit Maintenance Notification"
-    email_message["Date"] = "Mon, 1 Feb 2021 09:33:34 +0000"
+    if subject:
+        email_message["Subject"] = subject
+    if date:
+        email_message["Date"] = date
     email_message.set_content("Some text goes here")
     return email_message
 
@@ -197,11 +204,27 @@ class TestEmailSource(TestCase):
             name="whatever", url="imap://localhost", account="account", password="pass", imap_server="localhost"
         )
         job = MockedJob()
-        with self.assertRaisesMessage(ValueError, "Not possible to determine the email sender."):
-            source.process_email(job, get_email_message(sender=None), b"12345")
+        self.assertIsNone(source.process_email(job, get_email_message(sender=None), b"12345"))
         job.logger.error.assert_called_once_with(
             'Not possible to determine the email sender from "From: None"', extra=ANY
         )
+
+    def test_process_email_with_headers_not_encoded(self):
+        """Some senders don't encode the headers, and those emails have to be processed as well."""
+        provider = Provider.objects.create(name="zayo")
+        provider.cf["emails_circuit_maintenances"] = "user@example.com"
+        provider.save()
+        source = IMAP(
+            name="whatever", url="imap://localhost", account="account", password="pass", imap_server="localhost"
+        )
+        raw_email = (
+            "From: Réseau <user@example.com>\r\nSubject: Maintenance prévue\r\n"
+            "Date: Mon, 1 Feb 2021 09:33:34 +0000\r\n\r\nSome text"
+        ).encode("utf-8")
+
+        notification = source.process_email(MockedJob(), message_from_bytes(raw_email), b"12345")
+        self.assertEqual(notification.sender, "user@example.com")
+        self.assertRegex(notification.subject, "^Maintenance pr.+vue$")
 
     def test_get_provider_type_from_email(self):
         provider = Provider.objects.create(name="abc d")
@@ -216,6 +239,10 @@ class TestEmailSource(TestCase):
         provider_type = source.get_provider_type_from_email("unknown")
         self.assertIsNone(provider_type)
 
+        provider.cf["emails_circuit_maintenances"] = "user@example.com,"
+        provider.save()
+        self.assertIsNone(source.get_provider_type_from_email(""))
+
 
 class TestIMAPSource(TestCase):
     """Test case for IMAP Source."""
@@ -229,6 +256,7 @@ class TestIMAPSource(TestCase):
         NotificationSource.objects.exclude(name__in=[SOURCE_IMAP["name"]]).delete()
         self.notification_source = NotificationSource.objects.get(name=SOURCE_IMAP["name"])
         self.source = Source.init(name=SOURCE_IMAP["name"])
+        self.job = MockedJob()
 
     def test_imap_restricted_password(self):
         """Test successful omit of password in output."""
@@ -390,29 +418,51 @@ class TestIMAPSource(TestCase):
             IMAP(**kwargs)
 
     def _receive_notifications(self, since_timestamp=None):
-        """Receive the notifications of a mailbox with one email from a Provider and another from an unknown sender."""
-        emails = {b"1": get_email_message(), b"2": get_email_message(sender="unknown@example.com")}
+        """Receive the notifications of a mailbox where only the last two emails can be processed."""
+        emails = {
+            b"1": get_email_message(sender=None),
+            b"2": get_email_message(date=None),
+            b"3": get_email_message(sender="unknown@example.com"),
+            b"4": get_email_message(subject=None),
+            b"5": get_email_message(),
+            b"6": None,  # Deleted after the search
+        }
         session = create_autospec(imaplib.IMAP4_SSL, instance=True, state="SELECTED")
-        session.search.return_value = ("OK", [b"1 2"])
+        session.search.return_value = ("OK", [b"1 2 3 4 5 6"])
         session.fetch.side_effect = lambda msg_id, _: (
             "OK",
-            [(msg_id + b" (RFC822 {100}", emails[msg_id].as_bytes()), b")"],
+            [(msg_id + b" (RFC822 {100}", emails[msg_id].as_bytes()), b")"] if emails[msg_id] else [None],
         )
         self.source.session = session
-        return session, self.source.receive_notifications(MockedJob(), since_timestamp)
+        return session, self.source.receive_notifications(self.job, since_timestamp)
 
     def test_receive_notifications(self):
-        """Emails are searched by sender and date, and the ones from unknown senders are left out."""
+        """Emails are searched by sender and date, and the ones that can't be read don't stop the rest."""
         self.source.emails_to_fetch = ["sender@example.com"]
         session, result = self._receive_notifications(datetime.datetime(2021, 1, 31))
 
         session.select.assert_called_once_with("Inbox")
         session.search.assert_called_once_with(None, '(FROM "sender@example.com" SINCE "31-Jan-2021")')
         session.close.assert_called_once_with()
-        self.assertEqual([notification.sender for notification in result], ["sender@example.com"])
-        self.assertEqual(result[0].msg_id, b"1")
+        self.assertEqual([notification.msg_id for notification in result], [b"4", b"5"])
+        self.assertEqual(
+            [notification.subject for notification in result], ["(no subject)", "Circuit Maintenance Notification"]
+        )
+        self.assertEqual(result[0].sender, "sender@example.com")
         self.assertEqual(result[0].provider_type, "ntt")
         self.assertEqual(result[0].date, "Mon, 01 Feb 2021 09:33:34 +0000")
+        assert_called_with_substring(self.job.logger.error, f"Skipping email b'2' from {self.source.name}")
+        assert_called_with_substring(
+            self.job.logger.error, f"Skipping email b'6' from {self.source.name}: The server returned no content"
+        )
+
+    def test_receive_notifications_connection_lost(self):
+        """Emails must not be skipped when the server fails, because they would not be retrieved again."""
+        self.source.session = create_autospec(imaplib.IMAP4_SSL, instance=True, state="SELECTED")
+        self.source.session.search.return_value = ("OK", [b"1"])
+        self.source.session.fetch.side_effect = imaplib.IMAP4.abort("connection lost")
+        with self.assertRaises(imaplib.IMAP4.abort):
+            self.source.receive_notifications(MockedJob())
 
     def test_receive_notifications_alternate_source_header(self):
         """Emails are searched by the configured header."""
@@ -756,25 +806,36 @@ class TestGmailAPISource(TestCase):
         return http
 
     def test_receive_notifications(self):
-        """All the pages of the search are retrieved, and emails from unknown senders are left out."""
-        messages = [
-            {"raw": base64.urlsafe_b64encode(get_email_message(sender).as_bytes()).decode()}
-            for sender in ("sender@example.com", "unknown@example.com")
+        """All the pages of the search are retrieved, and emails that can't be read don't stop the rest."""
+        without_date, unknown_sender, valid = [
+            {"raw": base64.urlsafe_b64encode(email_message.as_bytes()).decode()}
+            for email_message in (
+                get_email_message(date=None),
+                get_email_message(sender="unknown@example.com"),
+                get_email_message(),
+            )
         ]
         http = self._patch_gmail_api(
-            {"messages": [{"id": "id1"}], "nextPageToken": "page2"}, {"messages": [{"id": "id2"}]}, *messages
+            {"messages": [{"id": "id1"}, {"id": "id2"}], "nextPageToken": "page2"},
+            {"messages": [{"id": "id3"}]},
+            without_date,
+            {},  # Response to adding the label
+            unknown_sender,
+            valid,
         )
         self.source.emails_to_fetch = ["sender@example.com"]
+        self.source.labels = {"parsing-failed": "Label_1"}
         result = self.source.receive_notifications(self.job, datetime.datetime(2021, 1, 31))
 
         self.assertEqual([notification.sender for notification in result], ["sender@example.com"])
-        self.assertEqual(result[0].msg_id, b"id1")
+        self.assertEqual(result[0].msg_id, b"id3")
         self.assertEqual(result[0].provider_type, "ntt")
         requests = [uri for uri, *_ in http.request_sequence]
-        self.assertEqual(len(requests), 4)
+        self.assertEqual(len(requests), 6)
         self.assertIn("q=after%3A2021%2F01%2F31+%7Bfrom%3Asender%40example.com%7D", requests[0])
         self.assertIn("pageToken=page2", requests[1])
         self.assertIn("/messages/id1?format=raw", requests[2])
+        self.assertIn("/messages/id1/modify", requests[3])
 
     def test_tag_message(self):
         """The label configured for the tag is added to the message."""

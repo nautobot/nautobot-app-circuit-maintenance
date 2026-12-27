@@ -9,7 +9,7 @@ import logging
 import os
 import re
 import time
-from typing import Dict, Iterable, List, Optional, Tuple, Type, TypeVar, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Type, TypeVar, Union
 from urllib.parse import urlparse
 
 try:
@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 # pylint: disable=broad-except
 
 T = TypeVar("T", bound="Source")  # pylint: disable=invalid-name
+
+NO_SUBJECT = "(no subject)"
 
 
 class Source(BaseModel):
@@ -231,7 +233,7 @@ class EmailSource(Source):  # pylint: disable=abstract-method
         for provider in notification_source.providers.all():
             provider_emails = provider.cf.get("emails_circuit_maintenances")
             if provider_emails:
-                self.emails_to_fetch.extend([src.strip().lower() for src in provider_emails.split(",")])
+                self.emails_to_fetch.extend([src.strip().lower() for src in provider_emails.split(",") if src.strip()])
                 providers_with_email.append(provider.name)
             else:
                 providers_without_email.append(provider.name)
@@ -281,18 +283,49 @@ class EmailSource(Source):  # pylint: disable=abstract-method
             emails_for_provider = provider.cf.get("emails_circuit_maintenances")
             if not emails_for_provider:
                 continue
-            sources = [src.strip().lower() for src in emails_for_provider.split(",")]
+            sources = [src.strip().lower() for src in emails_for_provider.split(",") if src.strip()]
             if email_source in sources:
                 return provider.name
         return None
+
+    def get_notifications_from_emails(
+        self,
+        job: Job,
+        get_notification: Callable[[Job, Any], Optional["MaintenanceNotification"]],
+        emails: Iterable[Any],
+    ) -> List[MaintenanceNotification]:
+        """Get the notification of each email, leaving out the ones that are not relevant or can't be read.
+
+        Only wrong content (`ValueError`, which includes a failed validation) is skipped. Any other error, such as a lost
+        connection, stops the retrieval so the emails are retrieved again in the next run.
+        """
+        notifications = []
+        for email_reference in emails:
+            try:
+                notification = get_notification(job, email_reference)
+            except ValueError as error:
+                # The reference is the ID of the email or, for some sources, the email itself
+                msg_id = getattr(email_reference, "id", email_reference)
+                job.logger.error(f"Skipping email {msg_id!r} from {self.name}: {error}", exc_info=True)
+                if isinstance(msg_id, (str, bytes)):
+                    self.tag_message(job, msg_id, MessageProcessingStatus.PARSING_FAILED)
+                continue
+            if notification:
+                notifications.append(notification)
+        return notifications
 
     def process_email(
         self, job: Job, email_message: email.message.EmailMessage, msg_id: Union[str, bytes]
     ) -> Optional[MaintenanceNotification]:
         """Process an EmailMessage to create the MaintenanceNotification."""
+        # A header with characters that were not encoded is a `Header` instead of a string
+        headers = {
+            name: str(email_message[name]) for name in (self.source_header, "Subject", "Date") if email_message[name]
+        }
+
         email_source = None
-        if email_message[self.source_header]:
-            email_source = self.extract_email_source(email_message[self.source_header])
+        if self.source_header in headers:
+            email_source = self.extract_email_source(headers[self.source_header])
 
         if not email_source:
             job.logger.error(
@@ -303,7 +336,7 @@ class EmailSource(Source):  # pylint: disable=abstract-method
                 extra={"object": email_message},
             )
             self.tag_message(job, msg_id, MessageProcessingStatus.UNKNOWN_PROVIDER)
-            raise ValueError("Not possible to determine the email sender.")
+            return None
 
         provider_type = self.get_provider_type_from_email(email_source)
         if not provider_type:
@@ -317,10 +350,10 @@ class EmailSource(Source):  # pylint: disable=abstract-method
         return MaintenanceNotification(
             source=self,
             sender=email_source,
-            subject=email_message["Subject"],
+            subject=headers.get("Subject", NO_SUBJECT),
             provider_type=provider_type,
             raw_payload=email_message.as_bytes(),
-            date=email_message["Date"],
+            date=headers.get("Date"),
             msg_id=msg_id,
         )
 
@@ -368,6 +401,8 @@ class IMAP(EmailSource):
     def fetch_email(self, job: Job, msg_id: bytes) -> Optional[MaintenanceNotification]:
         """Fetch an specific email ID."""
         _, data = self.session.fetch(msg_id, "(RFC822)")
+        if not isinstance(data[0], tuple):
+            raise ValueError("The server returned no content")
         email_message = email.message_from_bytes(data[0][1])
 
         return self.process_email(job, email_message, msg_id)
@@ -414,11 +449,7 @@ class IMAP(EmailSource):
                 f"source using search pattern: {search_criteria}."
             )
 
-        received_notifications = []
-        for msg_id in msg_ids:
-            raw_notification = self.fetch_email(job, msg_id)
-            if raw_notification:
-                received_notifications.append(raw_notification)
+        received_notifications = self.get_notifications_from_emails(job, self.fetch_email, msg_ids)
 
         job.logger.debug(f"Raw notifications created {len(received_notifications)} from {self.name}.")
 
@@ -493,11 +524,7 @@ class ExchangeWebService(EmailSource):
 
         job.logger.debug(f"Fetched {mailbox.count()} emails from {self.name} source.")
 
-        received_notifications = []
-        for item in mailbox:
-            notification = self.get_notification_from_item(job, item)
-            if notification:
-                received_notifications.append(notification)
+        received_notifications = self.get_notifications_from_emails(job, self.get_notification_from_item, mailbox)
 
         job.logger.debug(f"Raw notifications created {len(received_notifications)} from {self.name}.")
 
@@ -510,8 +537,16 @@ class ExchangeWebService(EmailSource):
         item: "exchangelib.items.message.Message",
     ) -> Optional[MaintenanceNotification]:
         """Return a MaintenanceNotification derived from a give email item."""
+        if isinstance(item, Exception):
+            # `exchangelib` returns the error of an item that can't be read (e.g. it is corrupt) instead of raising it
+            raise ValueError(f"The server could not return the item: {item!r}") from item
+
         msg_id = item.id
-        email_source = item.sender.email_address.lower()
+        email_source = ((item.sender and item.sender.email_address) or "").lower()
+        if not email_source:
+            job.logger.error(f"Not possible to determine the email sender of {msg_id}")
+            self.tag_message(job, msg_id, MessageProcessingStatus.UNKNOWN_PROVIDER)
+            return None
 
         provider_type = self.get_provider_type_from_email(email_source)
         if not provider_type:
@@ -525,7 +560,7 @@ class ExchangeWebService(EmailSource):
         return MaintenanceNotification(
             source=self,
             sender=email_source,
-            subject=item.subject,
+            subject=item.subject or NO_SUBJECT,
             provider_type=provider_type,
             raw_payload=item.mime_content,
             date=str(item.datetime_created),
@@ -707,11 +742,7 @@ class GmailAPI(EmailSource):
             f"Fetched {len(msg_ids)} emails from {self.name} source using search pattern: {search_criteria}."
         )
 
-        received_notifications = []
-        for msg_id in msg_ids:
-            raw_notification = self.fetch_email(job, msg_id)
-            if raw_notification:
-                received_notifications.append(raw_notification)
+        received_notifications = self.get_notifications_from_emails(job, self.fetch_email, msg_ids)
 
         job.logger.debug(f"Raw notifications created {len(received_notifications)} from {self.name}.")
         job.logger.debug(f"Raw notifications: {received_notifications}")

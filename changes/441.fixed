@@ -1,0 +1,2 @@
+Fixed a single email that cannot be read preventing the retrieval of every email from the same Notification Source.
+Fixed notifications without a subject, or with special characters in the sender or subject that were not encoded, not being processed.
