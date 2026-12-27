@@ -81,7 +81,7 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
             duration = ckt_maint.end_time - ckt_maint.start_time
             total_duration_in_minutes += round(duration.total_seconds() / 60.0, 0)
 
-        circuit_maint_count = models.CircuitMaintenance.objects.count()
+        circuit_maint_count = self.queryset.count()
 
         # Check for a greater than 0 number of maintenance objects
         if circuit_maint_count > 0:
@@ -203,7 +203,7 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
         Returns:
             float: Average maintenances per month
         """
-        ordered_ckt_maintenance = models.CircuitMaintenance.objects.order_by("start_time")
+        ordered_ckt_maintenance = self.queryset.order_by("start_time")
         if ordered_ckt_maintenance.count() < 2:
             return 0
 
@@ -245,7 +245,7 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
             "parsednotification": parsednotification,
         }
 
-    @action(detail=False, methods=["get"], url_path="job", url_name="job")
+    @action(detail=False, methods=["get"], url_path="job", url_name="job", custom_view_base_action="view")
     def run_job(self, request):
         """Trigger the Job to look for new Circuit Maintenances."""
         return redirect(

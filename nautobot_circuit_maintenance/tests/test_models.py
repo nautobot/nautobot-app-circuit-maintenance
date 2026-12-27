@@ -72,6 +72,13 @@ class CircuitMaintenanceModelTestCase(TestCase):
         for circuit_impact in circuit_impacts:
             self.assertEqual(circuit_impact.impact, CircuitImpactChoices.OUTAGE)
 
+    def test_providers_are_distinct(self):
+        """A Provider with several affected circuits is returned once."""
+        maintenance = CircuitMaintenance.objects.get(name="UT-TEST-3")
+        for circuit in Circuit.objects.filter(cid__in=["Circuit 5", "Circuit 6"]):
+            CircuitImpact.objects.create(maintenance=maintenance, circuit=circuit)
+        self.assertEqual([provider.name for provider in maintenance.providers], ["Provider 3", "Provider 4"])
+
 
 class RawNotificationModelTestCase(TestCase):
     """Test the RawNotification model."""
