@@ -1,0 +1,1 @@
+Fixed the bulk edit form for Circuit Impacts, which did not have the `impact` field.
