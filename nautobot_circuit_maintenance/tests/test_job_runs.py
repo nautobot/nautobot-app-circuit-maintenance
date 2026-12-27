@@ -4,7 +4,6 @@ import imaplib
 from datetime import datetime, timedelta, timezone
 from unittest.mock import create_autospec, patch
 
-from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from nautobot.apps.testing import TestCase, create_job_result_and_run_job
 from nautobot.circuits.models import Circuit, CircuitTermination, CircuitType, Provider
@@ -13,10 +12,10 @@ from nautobot.extras.choices import JobResultStatusChoices, LogLevelChoices
 from nautobot.extras.models import JobLogEntry, Status
 
 from nautobot_circuit_maintenance.handle_notifications.sources import Source
-from nautobot_circuit_maintenance.jobs.location_search import PLUGIN_SETTINGS
 from nautobot_circuit_maintenance.models import CircuitImpact, CircuitMaintenance, NotificationSource, RawNotification
 
 from .test_handler import generate_email_notification
+from .utils import override_app_settings
 
 
 class JobRunTestCase(TestCase):
@@ -76,9 +75,7 @@ class TestHandleNotificationsJobRun(JobRunTestCase):
             "secret": "supersecret",
             "attach_all_providers": True,
         }
-        patcher = patch.dict(settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"], notification_sources=[source])
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        override_app_settings(self, notification_sources=[source])
         NotificationSource.objects.all().delete()
         NotificationSource.objects.create(name=source["name"]).providers.add(self.provider)
 
@@ -152,10 +149,10 @@ class TestOverlapJobRun(JobRunTestCase):
             self.impacts.append(CircuitImpact.objects.create(maintenance=maintenance, circuit=circuit, impact="OUTAGE"))
 
     def _run_job(self, exclude_no_impact):
-        with patch.dict(PLUGIN_SETTINGS, {"overlap_job_exclude_no_impact": exclude_no_impact}):
-            job_result = create_job_result_and_run_job(
-                "nautobot_circuit_maintenance.jobs.location_search", "FindLocationsWithMaintenanceOverlap"
-            )
+        override_app_settings(self, overlap_job_exclude_no_impact=exclude_no_impact)
+        job_result = create_job_result_and_run_job(
+            "nautobot_circuit_maintenance.jobs.location_search", "FindLocationsWithMaintenanceOverlap"
+        )
         self.assert_job_succeeded(job_result)
         return self.get_warnings(job_result)
 

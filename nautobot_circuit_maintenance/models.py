@@ -4,7 +4,6 @@ import logging
 import pickle  # nosec
 from datetime import datetime, timezone
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.signals import post_save
@@ -15,10 +14,9 @@ from nautobot.core.models.generics import OrganizationalModel, PrimaryModel
 from nautobot.extras.utils import extras_features
 
 from .choices import CircuitImpactChoices, CircuitMaintenanceStatusChoices, NoteLevelChoices
+from .utils import get_app_settings
 
 logger = logging.getLogger(__name__)
-
-PLUGIN_SETTINGS = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {})
 
 MAX_MAINTENANCE_NAME_LENGTH = 100
 MAX_NOTIFICATION_SENDER_LENGTH = 200
@@ -241,7 +239,7 @@ class RawNotification(OrganizationalModel):
     def save(self, *args, **kwargs):
         """Custom save for RawNotification."""
         # Limiting the size of the notification stored.
-        notification_length = min(PLUGIN_SETTINGS.get("raw_notification_size"), MAX_NOTIFICATION_TOTAL_LENGTH)
+        notification_length = min(get_app_settings().get("raw_notification_size"), MAX_NOTIFICATION_TOTAL_LENGTH)
         self.raw = self.raw[:notification_length]
         super().save(*args, **kwargs)
 

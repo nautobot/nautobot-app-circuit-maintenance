@@ -14,13 +14,12 @@ from nautobot.dcim.models import Location, LocationType, Manufacturer
 from nautobot.extras.models import Status
 
 from nautobot_circuit_maintenance.jobs.location_search import (
-    PLUGIN_SETTINGS,
     FindLocationsWithMaintenanceOverlap,
     check_for_overlap,
 )
 from nautobot_circuit_maintenance.models import CircuitImpact, CircuitMaintenance
 
-from .utils import get_mocked_logger
+from .utils import get_mocked_logger, override_app_settings
 
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -112,7 +111,8 @@ class TestFindLocationsWithMaintenanceOverlap(TestCase):
     def _run_job(self):
         job = FindLocationsWithMaintenanceOverlap()
         job.logger = get_mocked_logger()
-        with patch.dict(PLUGIN_SETTINGS, {"overlap_job_exclude_no_impact": True}), warnings.catch_warnings():
+        override_app_settings(self, overlap_job_exclude_no_impact=True)
+        with warnings.catch_warnings():
             # Python warnings, such as the one for a naive datetime, end up in the job result
             warnings.simplefilter("error", RuntimeWarning)
             job.run()

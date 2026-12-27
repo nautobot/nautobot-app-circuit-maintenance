@@ -3,6 +3,9 @@
 import logging
 from unittest.mock import Mock, create_autospec
 
+from django.conf import settings
+from django.test import override_settings
+
 LOG_METHODS = ("debug", "info", "warning", "error", "exception", "critical")
 
 
@@ -38,6 +41,20 @@ class MockedJob:
     def __init__(self):
         self.job_result = Mock()
         self.logger = get_mocked_logger()
+
+
+def override_app_settings(test_case, **options):
+    """Change some settings of the app, and restore them at the end of the test.
+
+    Do not call it in a method decorated with `override_settings`: the settings of the decorator would be restored too,
+    after the decorator removed them, and the next tests would use them.
+    """
+    app_settings = {**settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"], **options}
+    override = override_settings(
+        PLUGINS_CONFIG={**settings.PLUGINS_CONFIG, "nautobot_circuit_maintenance": app_settings}
+    )
+    override.enable()
+    test_case.addCleanup(override.disable)
 
 
 def assert_called_with_substring(mock, substring):

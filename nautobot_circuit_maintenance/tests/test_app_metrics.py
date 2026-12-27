@@ -10,6 +10,8 @@ from nautobot.extras.models import Status
 from nautobot_circuit_maintenance.metrics_app import metric_circuit_operational
 from nautobot_circuit_maintenance.models import CircuitImpact, CircuitMaintenance
 
+from .utils import override_app_settings
+
 
 class AppMetricTests(TestCase):
     """Test cases for ensuring application metric endpoint is working properly."""
@@ -98,3 +100,10 @@ class AppMetricTests(TestCase):
                     self.assertEqual(sample.value, 2)
                 else:
                     self.assertEqual(sample.value, 1)
+
+    def test_metric_circuit_operational_with_configured_labels(self):
+        """The labels in the settings replace the default ones."""
+        override_app_settings(self, metrics={"labels_attached": {"circuit": "circuit.cid"}})
+        samples = [sample for metric in metric_circuit_operational() for sample in metric.samples]
+        self.assertEqual(len(samples), 4)
+        self.assertEqual({tuple(sample.labels) for sample in samples}, {("circuit",)})

@@ -10,7 +10,6 @@ from email import message_from_bytes
 from email.message import EmailMessage
 from unittest.mock import ANY, create_autospec, patch
 
-from django.conf import settings
 from django.test import TestCase
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -33,7 +32,7 @@ from nautobot_circuit_maintenance.handle_notifications.sources import (
 from nautobot_circuit_maintenance.models import NotificationSource
 
 from .test_handler import generate_email_notification, get_base_notification_data
-from .utils import MockedJob, assert_called_with_substring
+from .utils import MockedJob, assert_called_with_substring, override_app_settings
 
 SOURCE_IMAP = {
     "name": "source imap",
@@ -81,10 +80,8 @@ class TestSource(TestCase):
 
     def setUp(self):
         """Prepare data for tests."""
-        settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"] = [
-            SOURCE_IMAP.copy(),
-            SOURCE_GMAIL_API_SERVICE_ACCOUNT.copy(),
-        ]
+        self.sources = [SOURCE_IMAP.copy(), SOURCE_GMAIL_API_SERVICE_ACCOUNT.copy()]
+        override_app_settings(self, notification_sources=self.sources)
         # Deleting other NotificationSource to define a reliable state.
         NotificationSource.objects.exclude(
             name__in=[SOURCE_IMAP["name"], SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"]]
@@ -98,13 +95,13 @@ class TestSource(TestCase):
 
     def test_source_factory_nonexistent_url(self):
         """Validate Factory pattern for non existent url."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["url"]
+        del self.sources[0]["url"]
         with self.assertRaisesMessage(ValueError, f"URL for {SOURCE_IMAP['name']} not found in PLUGINS_CONFIG"):
             Source.init(name=SOURCE_IMAP["name"])
 
     def test_source_factory_url_scheme_not_supported(self):
         """Validate Factory pattern for non existent url scheme."""
-        settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["url"] = "ftp://example.com"
+        self.sources[0]["url"] = "ftp://example.com"
         with self.assertRaisesMessage(
             ValueError,
             "Scheme ftp not supported as Notification Source (only IMAP or HTTPS to accounts.google.com).",
@@ -113,7 +110,7 @@ class TestSource(TestCase):
 
     def test_source_factory_url_malformed(self):
         """Validate Factory pattern for malformed url."""
-        settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["url"] = "wrong url"
+        self.sources[0]["url"] = "wrong url"
         with self.assertRaisesMessage(
             ValueError,
             "Scheme  not supported as Notification Source (only IMAP or HTTPS to accounts.google.com).",
@@ -251,7 +248,8 @@ class TestIMAPSource(TestCase):
 
     def setUp(self):
         """Prepare data for tests."""
-        settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"] = [SOURCE_IMAP.copy()]
+        self.sources = [SOURCE_IMAP.copy()]
+        override_app_settings(self, notification_sources=self.sources)
         # Deleting other NotificationSource to define a reliable state.
         NotificationSource.objects.exclude(name__in=[SOURCE_IMAP["name"]]).delete()
         self.notification_source = NotificationSource.objects.get(name=SOURCE_IMAP["name"])
@@ -280,13 +278,13 @@ class TestIMAPSource(TestCase):
 
     def test_source_factory_imap_no_account(self):
         """Validate Factory pattern IMAP without account settings."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["account"]
+        del self.sources[0]["account"]
         with self.assertRaises(ValidationError):
             Source.init(name=SOURCE_IMAP["name"])
 
     def test_source_factory_imap_no_secret(self):
         """Validate Factory pattern IMAP without secret settings."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["secret"]
+        del self.sources[0]["secret"]
         with self.assertRaises(ValidationError):
             Source.init(name=SOURCE_IMAP["name"])
 
@@ -328,7 +326,7 @@ class TestIMAPSource(TestCase):
 
     def test_get_notifications_no_imap_account(self):
         """Test get_notifications without IMAP account."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["account"]
+        del self.sources[0]["account"]
         job = MockedJob()
         get_notifications(job, NotificationSource.objects.all(), 0)
 
@@ -553,10 +551,8 @@ class TestGmailAPISource(TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"] = [
-            SOURCE_GMAIL_API_SERVICE_ACCOUNT.copy(),
-            SOURCE_GMAIL_API_OAUTH.copy(),
-        ]
+        self.sources = [SOURCE_GMAIL_API_SERVICE_ACCOUNT.copy(), SOURCE_GMAIL_API_OAUTH.copy()]
+        override_app_settings(self, notification_sources=self.sources)
         # Deleting other NotificationSource and Provider to define a reliable state.
         NotificationSource.objects.exclude(name__in=[SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"]]).delete()
         self.notification_source = NotificationSource.objects.get(name=SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"])
@@ -584,19 +580,19 @@ class TestGmailAPISource(TestCase):
 
     def test_source_factory_no_account(self):
         """Validate Factory pattern Gmail API without account settings."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["account"]
+        del self.sources[0]["account"]
         with self.assertRaises(ValidationError):
             Source.init(name=SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"])
 
     def test_source_factory_no_credentials(self):
         """Validate Factory pattern Gmail API without credentials_file."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["credentials_file"]
+        del self.sources[0]["credentials_file"]
         with self.assertRaises(ValueError):
             Source.init(name=SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"])
 
     def test_source_factory_credentials_file_non_existent(self):
         """Validate Factory pattern Gmail API with credentials_file unexistent."""
-        settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["credentials_file"] = "fake"
+        self.sources[0]["credentials_file"] = "fake"
         with self.assertRaises(ValueError):
             Source.init(name=SOURCE_GMAIL_API_SERVICE_ACCOUNT["name"])
 
@@ -636,7 +632,7 @@ class TestGmailAPISource(TestCase):
 
     def test_get_notifications_no_account(self):
         """Test get_notifications without account."""
-        del settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]["account"]
+        del self.sources[0]["account"]
         get_notifications(self.job, NotificationSource.objects.all(), 0)
 
         assert_called_with_substring(

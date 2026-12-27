@@ -13,7 +13,6 @@ from jinja2 import Template
 from nautobot.circuits.models import Circuit, Provider
 
 from nautobot_circuit_maintenance.handle_notifications.handler import (
-    PLUGIN_SETTINGS,
     HandleCircuitMaintenanceNotifications,
     create_circuit_maintenance,
     get_maintenances_from_notification,
@@ -34,7 +33,7 @@ from nautobot_circuit_maintenance.models import (
     RawNotification,
 )
 
-from .utils import get_mocked_logger
+from .utils import get_mocked_logger, override_app_settings
 
 
 def generate_email_notification(notification_data: dict, source: Source):
@@ -634,12 +633,9 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
         self.assertEqual(since_reference, int(RawNotification.objects.get(id=raw_id).last_updated.timestamp()))
 
     def test_get_since_first_run_uses_configured_default(self):
-        """Without prior notifications or overrides, the initial-days-since default is used."""
-        expected = int(
-            (
-                datetime.now(timezone.utc) - timedelta(days=PLUGIN_SETTINGS["raw_notification_initial_days_since"])
-            ).timestamp()
-        )
+        """Without prior notifications or overrides, the initial-days-since setting is used."""
+        override_app_settings(self, raw_notification_initial_days_since=3)
+        expected = int((datetime.now(timezone.utc) - timedelta(days=3)).timestamp())
         since_reference = get_since_reference(self.job)
         # Allow a small delta for the seconds elapsed during the test run.
         self.assertAlmostEqual(since_reference, expected, delta=30)

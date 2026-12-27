@@ -18,7 +18,6 @@ try:
     EXCHANGELIB_PRESENT = True
 except ImportError:
     EXCHANGELIB_PRESENT = False
-from django.conf import settings
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
@@ -31,6 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from nautobot_circuit_maintenance.enum import MessageProcessingStatus
 from nautobot_circuit_maintenance.models import NotificationSource
+from nautobot_circuit_maintenance.utils import get_app_settings
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +111,7 @@ class Source(BaseModel):
     @classmethod
     def init(cls: Type[T], name: str) -> T:  # pylint: disable=too-many-branches
         """Factory Pattern to get the specific Source Class depending on the scheme."""
-        for notification_source in settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get(
-            "notification_sources", []
-        ):
+        for notification_source in get_app_settings().get("notification_sources", []):
             if notification_source.get("name", "") == name:
                 config = notification_source
                 break

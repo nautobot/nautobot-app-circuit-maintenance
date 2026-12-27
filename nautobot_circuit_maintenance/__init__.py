@@ -4,9 +4,10 @@
 from importlib import metadata
 
 from django.apps import apps as global_apps
-from django.conf import settings
 from django.db.models.signals import post_migrate
 from nautobot.apps import NautobotAppConfig
+
+from .utils import get_app_settings
 
 __version__ = metadata.version(__name__)
 
@@ -49,9 +50,7 @@ def import_notification_sources(sender, *, apps=global_apps, **kwargs):  # pylin
     NotificationSource = apps.get_model("nautobot_circuit_maintenance", "NotificationSource")
 
     desired_notification_sources_names = []
-    for notification_source in settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get(
-        "notification_sources", []
-    ):
+    for notification_source in get_app_settings().get("notification_sources", []):
         instance, _ = NotificationSource.objects.update_or_create(
             name=notification_source["name"],
             defaults={
@@ -96,7 +95,7 @@ class CircuitMaintenanceConfig(NautobotAppConfig):
         post_migrate.connect(import_notification_sources, sender=self)
 
         # App metrics are disabled by default
-        if settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get("metrics", {}).get("enable", False):
+        if get_app_settings().get("metrics", {}).get("enable", False):
             # pylint: disable=import-outside-toplevel
             from nautobot_capacity_metrics import register_metric_func
 
