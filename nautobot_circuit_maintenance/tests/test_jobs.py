@@ -1,6 +1,7 @@
 """Tests for Overlap Jobs being included."""
 
 # pylint: disable=missing-class-docstring,no-name-in-module
+import warnings
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 from unittest.mock import patch
@@ -111,7 +112,9 @@ class TestFindLocationsWithMaintenanceOverlap(TestCase):
     def _run_job(self):
         job = FindLocationsWithMaintenanceOverlap()
         job.logger = get_mocked_logger()
-        with patch.dict(PLUGIN_SETTINGS, {"overlap_job_exclude_no_impact": True}):
+        with patch.dict(PLUGIN_SETTINGS, {"overlap_job_exclude_no_impact": True}), warnings.catch_warnings():
+            # Python warnings, such as the one for a naive datetime, end up in the job result
+            warnings.simplefilter("error", RuntimeWarning)
             job.run()
         return job
 
@@ -124,6 +127,15 @@ class TestFindLocationsWithMaintenanceOverlap(TestCase):
                 CircuitImpact.objects.update(impact="OUTAGE")
                 CircuitImpact.objects.filter(pk=self.impacts[index].pk).update(impact="NO-IMPACT")
                 self._run_job().logger.warning.assert_not_called()
+
+    @patch("nautobot_circuit_maintenance.jobs.location_search.timezone")
+    def test_only_maintenances_from_today_are_checked(self, mock_timezone):
+        mock_timezone.localtime.return_value = datetime(2021, 2, 4, 15, tzinfo=timezone.utc)
+        midnight = datetime(2021, 2, 4, tzinfo=timezone.utc)
+        for start_time, expected in ((midnight, 1), (midnight - timedelta(minutes=1), 0)):
+            with self.subTest(start_time=start_time):
+                CircuitMaintenance.objects.update(start_time=start_time, end_time=midnight + timedelta(hours=1))
+                self.assertEqual(self._run_job().logger.warning.call_count, expected)
 
     def test_termination_on_cloud_network_is_ignored(self):
         manufacturer = Manufacturer.objects.create(name="Overlap Cloud Provider")
