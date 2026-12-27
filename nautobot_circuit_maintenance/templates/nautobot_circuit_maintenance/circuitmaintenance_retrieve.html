@@ -95,7 +95,7 @@
                     </td>
                     <td>
                         {% if circuit.circuit.status %}
-                            <span class="label" style="color: {{ circuit.circuit.get_status_color }}; background-color: #{{ circuit.circuit.get_status_color }}">{{ circuit.circuit.get_status_display }}</span>
+                            <span class="label" style="background-color: #{{ circuit.circuit.status.color }}">{{ circuit.circuit.status.name }}</span>
                         {% endif %}
                     </td>
                     <td>

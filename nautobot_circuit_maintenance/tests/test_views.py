@@ -699,7 +699,7 @@ class DashboardTest(ModelViewTestCase):
         """Test get maintenances in the past n days."""
         test_object = CircuitMaintenanceOverview()
 
-        self.assertListEqual(
+        self.assertQuerySetEqual(
             test_object.get_maintenance_past_n_days(start_date=self.test_date, n_days=-7), self.seven_days
         )
 
@@ -708,10 +708,9 @@ class DashboardTest(ModelViewTestCase):
         test_object = CircuitMaintenanceOverview()
         result = test_object._get_historical_matrix(start_date=self.test_date)  # pylint: disable=protected-access
 
-        # Testing the length of the list items, the queryset will have these in a different order.
-        self.assertEqual(len(result["past_7_days_maintenance"]), len(self.seven_days))
-        self.assertEqual(len(result["past_30_days_maintenance"]), len(self.thirty_days))
-        self.assertEqual(len(result["past_365_days_maintenance"]), len(self.year_days))
+        self.assertEqual(result["past_7_days_maintenance"], len(self.seven_days))
+        self.assertEqual(result["past_30_days_maintenance"], len(self.thirty_days))
+        self.assertEqual(result["past_365_days_maintenance"], len(self.year_days))
 
     def test_calculate_future_maintenances(self):
         test_object = CircuitMaintenanceOverview()
@@ -788,7 +787,7 @@ class DashboardTestZeroMaintenances(ModelViewTestCase):
         """Test get maintenances in the past n days."""
         test_object = CircuitMaintenanceOverview()
 
-        self.assertListEqual(
+        self.assertQuerySetEqual(
             test_object.get_maintenance_past_n_days(start_date=self.test_date, n_days=-7), self.seven_days
         )
 
@@ -797,10 +796,9 @@ class DashboardTestZeroMaintenances(ModelViewTestCase):
         test_object = CircuitMaintenanceOverview()
         result = test_object._get_historical_matrix(start_date=self.test_date)  # pylint: disable=protected-access
 
-        # Testing the length of the list items, the queryset will have these in a different order.
-        self.assertEqual(len(result["past_7_days_maintenance"]), len(self.seven_days))
-        self.assertEqual(len(result["past_30_days_maintenance"]), len(self.thirty_days))
-        self.assertEqual(len(result["past_365_days_maintenance"]), len(self.year_days))
+        self.assertEqual(result["past_7_days_maintenance"], len(self.seven_days))
+        self.assertEqual(result["past_30_days_maintenance"], len(self.thirty_days))
+        self.assertEqual(result["past_365_days_maintenance"], len(self.year_days))
 
     def test_calculate_future_maintenances(self):
         test_object = CircuitMaintenanceOverview()

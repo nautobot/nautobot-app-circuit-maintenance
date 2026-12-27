@@ -6,6 +6,8 @@ import logging
 import google_auth_oauthlib
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.prefetch import GenericPrefetch
+from django.db.models import Avg, DurationField, ExpressionWrapper, F, Prefetch
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
@@ -32,8 +34,9 @@ from nautobot.apps.views import (
     ObjectListView,
     ObjectListViewMixin,
 )
-from nautobot.circuits.models import Circuit
+from nautobot.circuits.models import Circuit, CircuitTermination
 from nautobot.circuits.tables import ProviderTable
+from nautobot.dcim.models import Interface
 from oauthlib.oauth2.rfc6749.errors import OAuth2Error
 from rest_framework.decorators import action
 
@@ -43,6 +46,33 @@ from nautobot_circuit_maintenance.handle_notifications.sources import RedirectAu
 from nautobot_circuit_maintenance.utils import get_app_settings
 
 logger = logging.getLogger(__name__)
+
+
+def get_circuit_impact_prefetch(*related_fields):
+    """Prefetch the impacts of maintenances with their circuits, in the default order of the circuits.
+
+    Args:
+        *related_fields (str): Fields of the circuit to load too, besides the Provider.
+    """
+    return Prefetch(
+        "circuitimpact_set",
+        models.CircuitImpact.objects.select_related(
+            "circuit__provider", *(f"circuit__{field}" for field in related_fields)
+        ).order_by("circuit__provider__name", "circuit__cid"),
+    )
+
+
+def get_connected_device_prefetches():
+    """Prefetch the Devices connected to both sides of the circuits, after `get_circuit_impact_prefetch`."""
+    # Nautobot 3.1 stores the path in a field of the termination, and later versions allow a termination several paths
+    path = "cable_paths" if hasattr(CircuitTermination, "cable_paths") else "_path"
+    return [
+        GenericPrefetch(
+            f"circuitimpact_set__circuit__circuit_termination_{side}__{path}__destination",
+            [Interface.objects.select_related("device__location", "module")],
+        )
+        for side in ("a", "z")
+    ]
 
 
 class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-locals
@@ -72,20 +102,12 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
         # Get historical matrix for number of maintenances, includes calculating the average number per month
         historical_matrix = self._get_historical_matrix(start_date=today)
 
-        ###############################################################
-        # Get Average duration for the maintenances
-        ###############################################################
-        total_duration_in_minutes = 0
-
-        for ckt_maint in self.queryset.all():
-            duration = ckt_maint.end_time - ckt_maint.start_time
-            total_duration_in_minutes += round(duration.total_seconds() / 60.0, 0)
-
-        circuit_maint_count = self.queryset.count()
-
-        # Check for a greater than 0 number of maintenance objects
-        if circuit_maint_count > 0:
-            average_maintenance_duration = str(round(total_duration_in_minutes / circuit_maint_count, 2)) + " minutes"
+        # The average is None without maintenances
+        average_duration = self.queryset.aggregate(
+            average=Avg(ExpressionWrapper(F("end_time") - F("start_time"), output_field=DurationField()))
+        )["average"]
+        if average_duration is not None:
+            average_maintenance_duration = f"{round(average_duration.total_seconds() / 60.0, 2)} minutes"
         else:
             average_maintenance_duration = "No maintenances found."
 
@@ -94,19 +116,16 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
 
         circuit_object_count = Circuit.objects.count()
         if circuit_object_count > 0:
-            circuit_count_ratio = round(
-                len(self.get_maintenances_next_n_days(start_date=today, n_days=n_days)) / circuit_object_count,
-                2,
-            )
+            circuit_count_ratio = round(len(maintenance_in_upcoming_days) / circuit_object_count, 2)
         else:
             circuit_count_ratio = 0
 
         # Build up a dictionary of metrics to pass into the loop within the template
         metric_values = {
             "Upcoming Maintenances": len(maintenance_in_upcoming_days),
-            "Historical - 7 Day": len(historical_matrix["past_7_days_maintenance"]),
-            "Historical - 30 Days": len(historical_matrix["past_30_days_maintenance"]),
-            "Historical - 365 Days": len(historical_matrix["past_365_days_maintenance"]),
+            "Historical - 7 Day": historical_matrix["past_7_days_maintenance"],
+            "Historical - 30 Days": historical_matrix["past_30_days_maintenance"],
+            "Historical - 365 Days": historical_matrix["past_365_days_maintenance"],
             "Average Duration of Maintenances": average_maintenance_duration,
             "Future Maintenances": future_maintenance_count,
             "Average Number of Maintenances Per Month": round(self.get_maintenances_per_month(), 1),
@@ -136,7 +155,16 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
         """
         start_date_midnight = datetime.datetime.combine(start_date, datetime.datetime.min.time())
         end_date_midnight = start_date_midnight + datetime.timedelta(days=n_days)
-        maintenances = self.queryset.filter(start_time__gte=start_date_midnight, start_time__lte=end_date_midnight)
+        maintenances = self.queryset.filter(
+            start_time__gte=start_date_midnight, start_time__lte=end_date_midnight
+        ).prefetch_related(
+            get_circuit_impact_prefetch("status", "circuit_termination_a", "circuit_termination_z"),
+            *get_connected_device_prefetches(),
+        )
+
+        for maintenance in maintenances:
+            # The `circuits` property would query the database again for each maintenance
+            maintenance.impacted_circuits = tables.get_impacted_circuits(maintenance.circuitimpact_set)
 
         return list(maintenances)
 
@@ -146,12 +174,13 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
         Args:
             start_date (datetime.date): Date to start the search.
             n_days (int): Should be a negative number for the number of days.
+
+        Returns:
+            QuerySet: Maintenances that started in those days
         """
         start_date_midnight = datetime.datetime.combine(start_date, datetime.datetime.min.time())
         end_date_midnight = start_date_midnight + datetime.timedelta(days=n_days)
-        maintenances = self.queryset.filter(start_time__gte=end_date_midnight, start_time__lte=start_date_midnight)
-
-        return list(maintenances)
+        return self.queryset.filter(start_time__gte=end_date_midnight, start_time__lte=start_date_midnight)
 
     def _get_historical_matrix(self, start_date: datetime.date):
         """Gets the historical matrix of the past maintenances.
@@ -163,17 +192,17 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
             dict: A dictionary that represents the historical matrix maintenance record data.
 
             {
-                "7 Days": count of past 7 days of maintenance,
-                "30 Days": count of past 30 days of maintenance,
-                "365 Days": count of past 30 days of maintenances
+                "past_7_days_maintenance": count of past 7 days of maintenance,
+                "past_30_days_maintenance": count of past 30 days of maintenance,
+                "past_365_days_maintenance": count of past 365 days of maintenances
             }
         """
         # TODO: Move to a generic function set up, since this is something that should be exposed via the Capacity
         #       Metrics app when enabled.
         return_dict = {
-            "past_7_days_maintenance": self.get_maintenance_past_n_days(start_date=start_date, n_days=-7),
-            "past_30_days_maintenance": self.get_maintenance_past_n_days(start_date=start_date, n_days=-30),
-            "past_365_days_maintenance": self.get_maintenance_past_n_days(start_date=start_date, n_days=-365),
+            "past_7_days_maintenance": self.get_maintenance_past_n_days(start_date=start_date, n_days=-7).count(),
+            "past_30_days_maintenance": self.get_maintenance_past_n_days(start_date=start_date, n_days=-30).count(),
+            "past_365_days_maintenance": self.get_maintenance_past_n_days(start_date=start_date, n_days=-365).count(),
         }
         return return_dict
 
@@ -223,7 +252,7 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
     filterset_class = filters.CircuitMaintenanceFilterSet
     filterset_form_class = forms.CircuitMaintenanceFilterForm
     form_class = forms.CircuitMaintenanceForm
-    queryset = models.CircuitMaintenance.objects.order_by("-start_time")
+    queryset = models.CircuitMaintenance.objects.order_by("-start_time").prefetch_related(get_circuit_impact_prefetch())
     serializer_class = serializers.CircuitMaintenanceSerializer
     table_class = tables.CircuitMaintenanceTable
     action_buttons = ("add", "export")
@@ -234,9 +263,20 @@ class CircuitMaintenanceUIViewSet(NautobotUIViewSet):
             return {}
 
         maintenance_note = models.Note.objects.filter(maintenance=instance)
-        circuits = models.CircuitImpact.objects.filter(maintenance=instance)
-        parsednotification = models.ParsedNotification.objects.filter(maintenance=instance).order_by(
-            "-raw_notification__stamp"
+        circuits = models.CircuitImpact.objects.filter(maintenance=instance).select_related(
+            "circuit__provider",
+            "circuit__circuit_type",
+            "circuit__status",
+            "circuit__circuit_termination_a__location",
+            "circuit__circuit_termination_a__provider_network",
+            "circuit__circuit_termination_z__location",
+            "circuit__circuit_termination_z__provider_network",
+        )
+        parsednotification = (
+            models.ParsedNotification.objects.filter(maintenance=instance)
+            .select_related("raw_notification")
+            .defer("raw_notification__raw")
+            .order_by("-raw_notification__stamp")
         )
 
         return {

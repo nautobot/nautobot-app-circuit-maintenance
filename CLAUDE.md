@@ -97,6 +97,7 @@ Read the settings with `get_app_settings()` from `utils.py` at the point of use.
 - `test_job_runs.py` runs the Jobs through Nautobot. It uses `TestCase`, because `TransactionTestCase` empties the database and breaks the next run with `--keepdb`.
 - `test_views.py` is mostly the generic view tests of Nautobot. Do not replace one with an empty method: skip it with a specific reason.
 - `test_responses.py` has what the pages and the REST API respond with beyond those: the content of each page, what a user without permission gets, and what must never be returned, such as the OAuth token.
+- `test_performance.py` requests each page and endpoint, adds rows, and fails if the second request needs more queries. The failure lists the added queries. Fix it with `select_related` or `prefetch_related` in the view, and add new pages and endpoints there. It does not measure time, which depends on the machine.
 
 ## Contributing Conventions
 

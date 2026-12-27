@@ -1,0 +1,1 @@
+Added tests for the number of database queries that the pages and the REST API need.

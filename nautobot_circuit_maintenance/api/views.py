@@ -43,7 +43,7 @@ class MaintenanceNoteTaskView(CustomFieldModelViewSet):
 class MaintenanceCircuitImpactTaskView(CustomFieldModelViewSet):
     """API view for Circuit Impact CRUD operations."""
 
-    queryset = CircuitImpact.objects.prefetch_related()
+    queryset = CircuitImpact.objects.select_related("maintenance", "circuit__provider")
     serializer_class = CircuitImpactSerializer
     filterset_class = filters.CircuitImpactFilterSet
 
@@ -51,7 +51,7 @@ class MaintenanceCircuitImpactTaskView(CustomFieldModelViewSet):
 class RawNotificationTaskView(viewsets.ReadOnlyModelViewSet):
     """API view for Notification Source CRUD operations."""
 
-    queryset = RawNotification.objects.prefetch_related()
+    queryset = RawNotification.objects.select_related("provider", "source")
     serializer_class = RawNotificationSerializer
     filterset_class = filters.RawNotificationFilterSet
 
@@ -59,7 +59,7 @@ class RawNotificationTaskView(viewsets.ReadOnlyModelViewSet):
 class ParsedNotificationTaskView(viewsets.ReadOnlyModelViewSet):
     """API view for Notification Source CRUD operations."""
 
-    queryset = ParsedNotification.objects.prefetch_related()
+    queryset = ParsedNotification.objects.select_related("maintenance", "raw_notification__provider")
     serializer_class = ParsedNotificationSerializer
     filterset_class = filters.ParsedNotificationFilterSet
 
@@ -67,7 +67,7 @@ class ParsedNotificationTaskView(viewsets.ReadOnlyModelViewSet):
 class NotificationSourceTaskView(viewsets.ReadOnlyModelViewSet):
     """API view for Notification Source CRUD operations."""
 
-    queryset = NotificationSource.objects.prefetch_related()
+    queryset = NotificationSource.objects.prefetch_related("providers")
     serializer_class = NotificationSourceSerializer
     filterset_class = filters.NotificationSourceFilterSet
 

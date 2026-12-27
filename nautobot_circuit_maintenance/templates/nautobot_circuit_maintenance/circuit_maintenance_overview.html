@@ -26,7 +26,7 @@
                 </thead>
                 <tbody>
                     {% for maintenance in upcoming_maintenances %}
-                        {% for circuit in maintenance.circuits %}
+                        {% for circuit in maintenance.impacted_circuits %}
                             <tr>
                                 <td>
                                     <a href="{{ circuit.get_absolute_url }}">{{ circuit.cid }}</a>
@@ -67,7 +67,7 @@
                     </thead>
                     <tbody>
                         {% for maintenance in upcoming_maintenances %}
-                            {% for circuit in maintenance.circuits %}
+                            {% for circuit in maintenance.impacted_circuits %}
                                 {% if circuit.circuit_termination_a.connected_endpoint %}
                                     <tr>
                                         <td>

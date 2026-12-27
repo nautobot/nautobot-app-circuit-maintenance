@@ -6,12 +6,29 @@ from nautobot.core.tables import BaseTable, ToggleColumn
 from .models import CircuitImpact, CircuitMaintenance, Note, NotificationSource, RawNotification
 
 
+def get_impacted_circuits(circuit_impacts):
+    """Return the circuits of the impacts of a maintenance."""
+    return [circuit_impact.circuit for circuit_impact in circuit_impacts.all()]
+
+
+def get_impacted_providers(circuit_impacts):
+    """Return the Providers of the impacts of a maintenance, each of them once."""
+    return list(dict.fromkeys(circuit.provider for circuit in get_impacted_circuits(circuit_impacts)))
+
+
 class CircuitMaintenanceTable(BaseTable):
-    """Table to display maintenace model."""
+    """Table to display maintenance model.
+
+    The view should prefetch `circuitimpact_set`. Otherwise, each row needs its own queries.
+    """
 
     name = tables.Column(linkify=True)
-    circuits = tables.ManyToManyColumn(linkify_item=True)
-    providers = tables.ManyToManyColumn(linkify_item=True)
+    circuits = tables.ManyToManyColumn(
+        accessor="circuitimpact_set", filter=get_impacted_circuits, linkify_item=True, verbose_name="Circuits"
+    )
+    providers = tables.ManyToManyColumn(
+        accessor="circuitimpact_set", filter=get_impacted_providers, linkify_item=True, verbose_name="Providers"
+    )
 
     pk = ToggleColumn()
 
