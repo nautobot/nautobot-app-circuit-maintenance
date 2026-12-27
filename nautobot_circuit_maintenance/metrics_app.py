@@ -58,18 +58,16 @@ def metric_circuit_operational():
         status__in=active_statuses, start_time__lte=datetime.now(timezone.utc), end_time__gte=datetime.now(timezone.utc)
     )
 
-    active_circuit_impacts = (
+    impacted_circuit_ids = set(
         CircuitImpact.objects.filter(maintenance__in=active_circuit_maintenances)
         .exclude(impact="NO-IMPACT")
-        .prefetch_related("circuit")
+        .values_list("circuit_id", flat=True)
     )
 
     for termination in CircuitTermination.objects.all().select_related(
         "circuit", "circuit__provider", "circuit__circuit_type", "location"
     ):
-        status = 1
-        if any(circuit_impact.circuit == termination.circuit for circuit_impact in active_circuit_impacts):
-            status = 2
+        status = 2 if termination.circuit_id in impacted_circuit_ids else 1
 
         values = []
         for _, attr in labels.items():

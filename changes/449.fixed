@@ -1,0 +1,3 @@
+Fixed slow loading of the Circuit Maintenance Dashboard, the Circuit Maintenances list and the page of a Circuit Maintenance, which needed several database queries for each circuit.
+Fixed slow REST API and CSV responses for Circuit Impacts, Raw Notifications, Parsed Notifications and Notification Sources, which needed several database queries for each result.
+Fixed the slow calculation of the `circuit_maintenance_status` metric with many circuits.
