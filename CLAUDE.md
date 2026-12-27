@@ -86,7 +86,7 @@ Read the settings with `get_app_settings()` from `utils.py` at the point of use.
 - `jobs/__init__.py` registers both Jobs, including the overlap Job in `jobs/location_search.py`. The class path of the notification Job is hard-coded in `CircuitMaintenanceUIViewSet.run_job` and stored in users' databases, so moving or renaming a Job class needs a migration (see `migrations/0013_rename_site_search_job.py`).
 - `custom_validators.py` and `template_content.py` extend core Nautobot: validation of the Provider custom fields, and a maintenance panel on the Circuit page.
 - `metrics_app.py` is registered only when `metrics.enable` is set, and needs the optional `nautobot-capacity-metrics` package.
-- Most UI views are a `NautobotUIViewSet` or are built from its mixins; the dashboard (`ObjectListView`) and `ParsedNotificationView` (`ObjectView`) are not. `NotificationSource` uses the UI component framework (`object_detail_content`), while the other detail pages use templates. A view set only finds a template named `<model>_retrieve.html`, so `note.html` is not used and the Note page shows only the title (#395 replaces it).
+- Every UI view of a model is a `NautobotUIViewSet` or is built from its mixins, except the dashboard (`ObjectListView`). `NotificationSource` and `ParsedNotification` use the UI component framework (`object_detail_content`), while the other detail pages use templates. A view set only finds a template named `<model>_retrieve.html`, so `note.html` is not used and the Note page shows only the title (#395 replaces it).
 
 ### Tests
 

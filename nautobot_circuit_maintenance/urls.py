@@ -13,18 +13,13 @@ router = NautobotUIViewSetRouter()
 router.register("impact", views.CircuitImpactUIViewSet)
 router.register("maintenance", views.CircuitMaintenanceUIViewSet)
 router.register("note", views.NoteUIViewSet)
+router.register("parsednotification", views.ParsedNotificationUIViewSet)
 router.register("rawnotification", views.RawNotificationUIViewSet)
 router.register("source", views.NotificationSourceUIViewSet)
 
 urlpatterns = [
     # Overview
     path("maintenance/overview/", views.CircuitMaintenanceOverview.as_view(), name="circuitmaintenance_overview"),
-    # Parsed Notification
-    path(
-        "parsednotification/<uuid:pk>/",
-        views.ParsedNotificationView.as_view(),
-        name="parsednotification",
-    ),
     # Notification Source
     path("source/google_authorize/<str:name>/", views.google_authorize, name="google_authorize"),
     path("source/google_oauth2callback/", views.google_oauth2callback, name="google_oauth2callback"),

@@ -3,7 +3,6 @@
 
 import datetime as datetime_module
 from datetime import datetime, timedelta, timezone
-from unittest import skip
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
@@ -468,7 +467,7 @@ class NotificationSourceTest(
 
 class RawNotificationTest(
     ViewTestCases.GetObjectViewTestCase,
-    # ViewTestCases.GetObjectChangelogViewTestCase,
+    ViewTestCases.GetObjectChangelogViewTestCase,
     # ViewTestCases.CreateObjectViewTestCase,
     # ViewTestCases.EditObjectViewTestCase,
     ViewTestCases.DeleteObjectViewTestCase,
@@ -535,18 +534,10 @@ class RawNotificationTest(
         self.assertHttpStatus(response, 200)
         self.assertNotIn('<a href="">None</a>', response.content.decode(response.charset))
 
-    @skip("The page has no Change Log tab, because `RawNotificationUIViewSet` has no changelog view.")
-    def test_get_object_anonymous(self):
-        pass
-
-    @skip("The page has no buttons, because its template leaves the `buttons` block empty.")
-    def test_has_timestamps_and_buttons(self):
-        pass
-
 
 class ParsedNotificationTest(
     ViewTestCases.GetObjectViewTestCase,
-    # ViewTestCases.GetObjectChangelogViewTestCase,
+    ViewTestCases.GetObjectChangelogViewTestCase,
     # ViewTestCases.CreateObjectViewTestCase,
     # ViewTestCases.EditObjectViewTestCase,
     # ViewTestCases.DeleteObjectViewTestCase,
@@ -601,13 +592,22 @@ class ParsedNotificationTest(
             maintenance=circuit_maintenance_2, raw_notification=raw_notification_2, json="{}"
         )
 
-    @skip("The page has no Advanced tab, because its template replaces the `header` block, which contains the tabs.")
-    def test_has_advanced_tab(self):
-        pass
+    def test_get_object_content(self):
+        """The page links to the related objects, and shows the JSON with its line breaks and without rendering HTML."""
+        parsed_notification = ParsedNotification.objects.first()
+        parsed_notification.json = '{\n  "summary": "<b>Fiber work</b>"\n}'
+        parsed_notification.save()
+        self.add_permissions("nautobot_circuit_maintenance.view_parsednotification")
 
-    @skip("The page has no Change Log tab: there is no changelog view, and its template replaces the tabs.")
-    def test_get_object_anonymous(self):
-        pass
+        response = self.client.get(parsed_notification.get_absolute_url())
+
+        self.assertBodyContains(response, reverse("plugins:nautobot_circuit_maintenance:rawnotification_list"))
+        self.assertBodyContains(response, parsed_notification.raw_notification.get_absolute_url())
+        self.assertBodyContains(response, parsed_notification.maintenance.get_absolute_url())
+        self.assertBodyContains(
+            response,
+            "<pre>{\n  &quot;summary&quot;: &quot;&lt;b&gt;Fiber work&lt;/b&gt;&quot;\n}</pre>",
+        )
 
 
 class DashboardTest(ModelViewTestCase):

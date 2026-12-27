@@ -9,23 +9,28 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
+from nautobot.apps.templatetags import pre_tag
 from nautobot.apps.ui import (
+    Breadcrumbs,
     Button,
     ButtonColorChoices,
+    InstanceBreadcrumbItem,
     KeyValueTablePanel,
+    ModelBreadcrumbItem,
     ObjectDetailContent,
     ObjectFieldsPanel,
     ObjectsTablePanel,
     SectionChoices,
+    context_object_attr,
 )
 from nautobot.apps.views import (
     NautobotUIViewSet,
     ObjectBulkDestroyViewMixin,
+    ObjectChangeLogViewMixin,
     ObjectDestroyViewMixin,
     ObjectDetailViewMixin,
     ObjectListView,
     ObjectListViewMixin,
-    ObjectView,
 )
 from nautobot.circuits.models import Circuit
 from nautobot.circuits.tables import ProviderTable
@@ -284,6 +289,7 @@ class RawNotificationUIViewSet(
     ObjectListViewMixin,
     ObjectDestroyViewMixin,
     ObjectBulkDestroyViewMixin,
+    ObjectChangeLogViewMixin,
 ):
     """UIViewSet for RawNotification."""
 
@@ -318,10 +324,34 @@ class RawNotificationUIViewSet(
         return context
 
 
-class ParsedNotificationView(ObjectView):
-    """Detail view for parsed notifications."""
+class ParsedNotificationUIViewSet(ObjectDetailViewMixin, ObjectChangeLogViewMixin):
+    """UIViewSet for ParsedNotification, which has no list view: its pages are reached from the related objects."""
+
+    # pylint: disable=abstract-method
 
     queryset = models.ParsedNotification.objects.all()
+    serializer_class = serializers.ParsedNotificationSerializer
+    breadcrumbs = Breadcrumbs(
+        items={
+            "detail": [
+                ModelBreadcrumbItem(model=models.RawNotification),
+                InstanceBreadcrumbItem(instance=context_object_attr("raw_notification")),
+            ]
+        }
+    )
+
+    object_detail_content = ObjectDetailContent(
+        panels=(
+            ObjectFieldsPanel(
+                weight=100,
+                section=SectionChoices.LEFT_HALF,
+                fields=["maintenance", "raw_notification", "json"],
+                key_transforms={"json": "JSON"},
+                # The parser returns the JSON as a string that is already indented.
+                value_transforms={"json": [pre_tag]},
+            ),
+        ),
+    )
 
 
 class NotificationSourceUIViewSet(NautobotUIViewSet):

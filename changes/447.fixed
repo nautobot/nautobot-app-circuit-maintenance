@@ -1,0 +1,2 @@
+Fixed the Raw Notification page, which did not have a "Change Log" tab or a button to delete the notification.
+Fixed the Parsed Notification page, which did not have any tabs, such as "Advanced" and "Change Log", and showed the parsed data without indentation.
