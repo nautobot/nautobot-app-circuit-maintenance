@@ -240,7 +240,7 @@ def get_maintenances_from_notification(job: Job, notification: MaintenanceNotifi
     data_to_process = NotificationData.init_from_email_bytes(notification.raw_payload)
     if not data_to_process:
         job.logger.error(
-            "Notification data was not accepted by the parser: {notification.raw_payload}",
+            f"Notification data was not accepted by the parser for `{notification.subject}`",
             extra={"object": notification},
         )
         notification.source.tag_message(job, notification.msg_id, MessageProcessingStatus.PARSING_FAILED)

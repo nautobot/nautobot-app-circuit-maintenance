@@ -1,25 +1,35 @@
-# pylint: disable=logging-fstring-interpolation
 """Test utilities."""
 
 import logging
-from unittest.mock import Mock
+from unittest.mock import Mock, create_autospec
+
+LOG_METHODS = ("debug", "info", "warning", "error", "exception", "critical")
 
 
-def _add(level):
-    def side_effect(*args, **kwargs):
-        logging.warning(f"MockedLogger.{level} called with args: {args} and kwargs: {kwargs}")
+class _FormatHandler(logging.Handler):
+    """Format the records without writing them, letting any formatting error through."""
 
-    return Mock(side_effect=side_effect)
+    def emit(self, record):
+        self.format(record)
 
 
-class MockedLogger:
-    """Mocked logger for testing."""
+def get_mocked_logger():
+    """Return a mocked logger that passes every call to a real one, so it fails whenever the real one does."""
+    real_logger = logging.Logger("mocked_job", level=logging.DEBUG)
+    real_logger.addHandler(_FormatHandler())
 
-    def __init__(self):
-        self.debug = _add("debug")
-        self.info = _add("info")
-        self.warning = _add("warning")
-        self.error = _add("error")
+    def get_side_effect(method):
+        def side_effect(message, *args, **kwargs):
+            if not isinstance(message, str):
+                raise TypeError(f"The log message must be a string, not {type(message).__name__}: {message!r}")
+            getattr(real_logger, method)(message, *args, **kwargs)
+
+        return side_effect
+
+    logger = create_autospec(real_logger, instance=True)
+    for method in LOG_METHODS:
+        getattr(logger, method).side_effect = get_side_effect(method)
+    return logger
 
 
 class MockedJob:
@@ -27,7 +37,7 @@ class MockedJob:
 
     def __init__(self):
         self.job_result = Mock()
-        self.logger = MockedLogger()
+        self.logger = get_mocked_logger()
 
 
 def assert_called_with_substring(mock, substring):

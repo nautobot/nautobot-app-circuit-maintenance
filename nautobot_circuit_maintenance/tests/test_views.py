@@ -296,6 +296,16 @@ class NotificationSourceTest(
         ],
     }
 
+    def setUp(self):
+        """Some core tests open every link, and "validate" would wait for a connection to the server to time out."""
+        super().setUp()
+        patcher = patch(
+            "nautobot_circuit_maintenance.handle_notifications.sources.IMAP.test_authentication",
+            return_value=(True, "Test OK"),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _get_base_url(self):
         return f"plugins:{self.model._meta.app_label}:{self.model._meta.model_name}_{{}}"
 
@@ -530,12 +540,6 @@ class NotificationSourceTest(
 
     def test_list_objects_with_constrained_permission(self):
         """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
-
-    @patch("nautobot_circuit_maintenance.handle_notifications.sources.IMAP.test_authentication")
-    def test_custom_actions(self, mock_test_authentication):  # pylint: disable=arguments-differ
-        """Overload core test and mock the test_authentication function so we don't have to wait for it to time out."""
-        mock_test_authentication.return_value = True, "Test OK"
-        return super().test_custom_actions()
 
 
 class RawNotificationTest(

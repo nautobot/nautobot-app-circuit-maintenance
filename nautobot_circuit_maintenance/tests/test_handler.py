@@ -34,7 +34,7 @@ from nautobot_circuit_maintenance.models import (
     RawNotification,
 )
 
-from .utils import MockedLogger
+from .utils import get_mocked_logger
 
 
 def generate_email_notification(notification_data: dict, source: Source):
@@ -118,7 +118,7 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
         self.notification_source = NotificationSource.objects.create(name="whatever 1")
         self.source = Source(name=self.notification_source.name, url="http://example.com")
         self.job = HandleCircuitMaintenanceNotifications()
-        self.job.logger = MockedLogger()
+        self.job.logger = get_mocked_logger()
         setattr(self.job, "debug", True)
 
     def test_run_simple(self):
@@ -345,6 +345,22 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
 
         mock_tag_message.assert_called_with(self.job, test_notification.msg_id, "parsing-failed")
         self.job.logger.error.assert_called()
+
+    def test_get_maintenances_from_notification_data_not_accepted(self):
+        """An email that the parser library can't read is logged with its subject."""
+        test_notification = generate_email_notification(get_base_notification_data(), self.source)
+        test_notification.subject = "Unreadable email"
+        provider = Provider.objects.get(name=test_notification.provider_type)
+        with patch(
+            "nautobot_circuit_maintenance.handle_notifications.handler.NotificationData.init_from_email_bytes",
+            return_value=None,
+        ):
+            with self.assertRaisesMessage(ValueError, "Notification data was not accepted by the parser"):
+                get_maintenances_from_notification(self.job, test_notification, provider)
+
+        self.job.logger.error.assert_called_once_with(
+            "Notification data was not accepted by the parser for `Unreadable email`", extra=ANY
+        )
 
     def test_get_maintenances_from_notification_non_existent_provider_in_parser(self):
         """Test get_maintenances_from_notification."""

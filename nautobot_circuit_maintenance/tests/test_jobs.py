@@ -19,7 +19,7 @@ from nautobot_circuit_maintenance.jobs.location_search import (
 )
 from nautobot_circuit_maintenance.models import CircuitImpact, CircuitMaintenance
 
-from .utils import MockedLogger
+from .utils import get_mocked_logger
 
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -110,7 +110,7 @@ class TestFindLocationsWithMaintenanceOverlap(TestCase):
 
     def _run_job(self):
         job = FindLocationsWithMaintenanceOverlap()
-        job.logger = MockedLogger()
+        job.logger = get_mocked_logger()
         with patch.dict(PLUGIN_SETTINGS, {"overlap_job_exclude_no_impact": True}):
             job.run()
         return job

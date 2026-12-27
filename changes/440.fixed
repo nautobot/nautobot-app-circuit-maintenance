@@ -1,0 +1,1 @@
+Fixed job log messages that showed a placeholder or extra punctuation instead of readable text, for emails without a sender or with content that the parser does not accept.
