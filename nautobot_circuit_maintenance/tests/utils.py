@@ -4,7 +4,11 @@ import logging
 from unittest.mock import Mock, create_autospec
 
 from django.conf import settings
+from django.contrib.contenttypes.models import ContentType
 from django.test import override_settings
+from nautobot.circuits.models import Circuit, CircuitTermination, CircuitType, Provider
+from nautobot.dcim.models import Cable, Device, DeviceType, Interface, Location, LocationType, Manufacturer
+from nautobot.extras.models import Role, Status
 
 LOG_METHODS = ("debug", "info", "warning", "error", "exception", "critical")
 
@@ -65,3 +69,35 @@ def assert_called_with_substring(mock, substring):
             if substring in arg:
                 return
     raise AssertionError(f"Expected substring '{substring}' not found in any call arguments.")
+
+
+def create_connected_circuit(cid, provider=None, sides="AZ"):
+    """Create a circuit that shares no related object with other circuits, except the Provider if there is one.
+
+    Each of its sides is in the Location `<cid> <side>`, and has a cable to the Device `Device <cid> <side>`.
+    """
+    active = Status.objects.get(name="Active")
+    circuit = Circuit.objects.create(
+        cid=cid,
+        provider=provider or Provider.objects.create(name=f"Provider of {cid}"),
+        circuit_type=CircuitType.objects.create(name=f"Type of {cid}"),
+        status=active,
+    )
+    location_type, _ = LocationType.objects.get_or_create(name="Site with circuits")
+    location_type.content_types.add(*ContentType.objects.get_for_models(CircuitTermination, Device).values())
+    role, _ = Role.objects.get_or_create(name="Edge router")
+    role.content_types.add(ContentType.objects.get_for_model(Device))
+    manufacturer, _ = Manufacturer.objects.get_or_create(name="Router manufacturer")
+    device_type, _ = DeviceType.objects.get_or_create(manufacturer=manufacturer, model="Router")
+    for side in sides:
+        location = Location.objects.create(name=f"{cid} {side}", location_type=location_type, status=active)
+        device = Device.objects.create(
+            name=f"Device {cid} {side}", device_type=device_type, role=role, location=location, status=active
+        )
+        Cable.objects.create(
+            termination_a=CircuitTermination.objects.create(circuit=circuit, term_side=side, location=location),
+            termination_b=Interface.objects.create(device=device, name="uplink", type="1000base-t", status=active),
+            status=Status.objects.get(name="Connected"),
+        )
+    circuit.refresh_from_db()
+    return circuit

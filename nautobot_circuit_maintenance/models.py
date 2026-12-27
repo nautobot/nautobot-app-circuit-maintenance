@@ -58,7 +58,7 @@ class CircuitMaintenance(PrimaryModel):
     @property
     def providers(self):
         """Queryset of Provider records associated with this CircuitMaintenance."""
-        return Provider.objects.filter(circuits__circuitimpact__maintenance=self)
+        return Provider.objects.filter(circuits__circuitimpact__maintenance=self).distinct()
 
     class Meta:  # noqa: D106 "Missing docstring in public nested class"
         ordering = ["start_time"]

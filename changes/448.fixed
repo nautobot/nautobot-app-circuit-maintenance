@@ -1,0 +1,5 @@
+Fixed the Circuit page, which showed the maintenances of any circuit with the same circuit ID, even from another Provider.
+Fixed the Circuit page, which showed the five oldest maintenances instead of the five latest.
+Fixed the Circuit Maintenances list, which showed a Provider several times when a maintenance affected several of its circuits.
+Fixed the average duration and the average number per month in the Circuit Maintenance Dashboard, which included maintenances that the user does not have permission to see.
+Fixed the `/plugins/circuit-maintenance/maintenance/job/` address, which opens the form to run the notifications Job but was only accessible to superusers.

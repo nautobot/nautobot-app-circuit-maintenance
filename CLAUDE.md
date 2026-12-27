@@ -96,6 +96,7 @@ Read the settings with `get_app_settings()` from `utils.py` at the point of use.
 - `test_pipeline.py` has the rules that hold for any email: the result does not depend on the order or the number of runs, a dry run saves nothing, and a wrong email does not stop the rest. Add new rules there.
 - `test_job_runs.py` runs the Jobs through Nautobot. It uses `TestCase`, because `TransactionTestCase` empties the database and breaks the next run with `--keepdb`.
 - `test_views.py` is mostly the generic view tests of Nautobot. Do not replace one with an empty method: skip it with a specific reason.
+- `test_responses.py` has what the pages and the REST API respond with beyond those: the content of each page, what a user without permission gets, and what must never be returned, such as the OAuth token.
 
 ## Contributing Conventions
 
