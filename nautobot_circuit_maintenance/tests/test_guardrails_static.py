@@ -13,6 +13,7 @@ from importlib import metadata
 from pathlib import Path
 
 import jsonschema
+from django.conf import settings
 from django.core.management import get_commands
 from django.urls import NoReverseMatch, reverse
 from nautobot.apps.testing import TestCase
@@ -148,7 +149,7 @@ sys.modules["exchangelib"] = None
 import nautobot
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
-    nautobot.setup()
+    nautobot.setup(sys.argv[1])
     import nautobot.core.urls
     import nautobot_circuit_maintenance.jobs
 found = {
@@ -160,7 +161,11 @@ found = {
 sys.exit("\\n".join(sorted(found)) or 0)
 """
         result = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, text=True, check=False, timeout=120
+            [sys.executable, "-c", script, settings.SETTINGS_PATH],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
         )
         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
 
