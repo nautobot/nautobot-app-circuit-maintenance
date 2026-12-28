@@ -1,3 +1,4 @@
 Added lint rules, type checking with mypy and tests that stop the kinds of mistakes behind past bugs.
 Blocked network access in the unit tests, which removed a wait of more than four minutes.
 Enabled 16 inherited view tests that were skipped.
+Added a schema for the app configuration, which accepted any value before, and a check of the template indentation.

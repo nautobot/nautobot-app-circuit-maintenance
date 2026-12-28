@@ -1,1 +1,154 @@
-true
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/nautobot/nautobot-app-circuit-maintenance/develop/nautobot_circuit_maintenance/app-config-schema.json",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "raw_notification_initial_days_since": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 7,
+            "description": "Days to look back for notifications on the first run."
+        },
+        "raw_notification_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384,
+            "default": 8192,
+            "description": "Bytes of a notification to store in the database."
+        },
+        "dashboard_n_days": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 30,
+            "description": "Days that the dashboard looks ahead."
+        },
+        "overlap_job_exclude_no_impact": {
+            "type": "boolean",
+            "default": false,
+            "description": "Leave maintenances without impact out of the overlap Job."
+        },
+        "notification_sources": {
+            "type": "array",
+            "description": "Mailboxes to read. The scheme of `url` selects the kind of source.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "url",
+                    "account"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Unique name of the source.",
+                        "minLength": 1
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "`imap://`, `ews://` or `https://accounts.google.com/...`."
+                    },
+                    "account": {
+                        "type": "string",
+                        "description": "Mailbox to read, usually an email address."
+                    },
+                    "attach_all_providers": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Attach every Provider to the source."
+                    },
+                    "secret": {
+                        "type": "string",
+                        "description": "IMAP and EWS: password of the account."
+                    },
+                    "source_header": {
+                        "type": "string",
+                        "description": "IMAP and Gmail: email header that identifies the sender.",
+                        "default": "From"
+                    },
+                    "authentication_user": {
+                        "type": "string",
+                        "description": "EWS: user to authenticate with, such as `domain\\user`."
+                    },
+                    "access_type": {
+                        "enum": [
+                            "delegate",
+                            "impersonation"
+                        ],
+                        "default": "delegate",
+                        "description": "EWS: how to access the mailbox."
+                    },
+                    "folder": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "EWS: folder under the inbox."
+                    },
+                    "credentials_file": {
+                        "type": "string",
+                        "description": "Gmail: path of the JSON file with the Google credentials."
+                    },
+                    "limit_emails_with_not_header_from": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Gmail: senders to fetch when `source_header` is not `From`."
+                    },
+                    "extra_scopes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Gmail: OAuth scopes to request besides read-only access."
+                    },
+                    "labels": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Gmail: label ID to apply for each processing status.",
+                        "properties": {
+                            "unknown-provider": {
+                                "type": "string"
+                            },
+                            "parsing-failed": {
+                                "type": "string"
+                            },
+                            "ignored": {
+                                "type": "string"
+                            },
+                            "parsed": {
+                                "type": "string"
+                            },
+                            "out-of-sequence": {
+                                "type": "string"
+                            },
+                            "unknown-cids": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "metrics": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "enable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Expose the metrics. Needs the `nautobot-capacity-metrics` package."
+                },
+                "labels_attached": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "description": "Metric label names, and the attribute of a circuit termination that each one shows."
+                }
+            }
+        }
+    }
+}

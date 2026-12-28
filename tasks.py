@@ -1129,6 +1129,8 @@ def tests(context, failfast=False, keepdb=False, no_input=False, lint_only=False
     mypy(context)
     print("Running djlint...")
     djlint(context)
+    print("Running djhtml...")
+    djhtml(context, check=True)
     print("Running yamllint...")
     yamllint(context)
     print("Running markdownlint...")

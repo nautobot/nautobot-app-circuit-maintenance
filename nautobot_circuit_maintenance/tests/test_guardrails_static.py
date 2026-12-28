@@ -5,16 +5,20 @@ lists the past bugs behind each check.
 """
 
 import ast
+import json
 import re
 import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
 
+import jsonschema
 from django.core.management import get_commands
 from django.urls import NoReverseMatch, reverse
 from nautobot.apps.testing import TestCase
 
+from nautobot_circuit_maintenance import CircuitMaintenanceConfig
+from nautobot_circuit_maintenance.enum import MessageProcessingStatus
 from nautobot_circuit_maintenance.handle_notifications import sources
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
@@ -206,3 +210,45 @@ class DocumentationTest(TestCase):
             for command in re.findall(r"nautobot-server[ \t]+([a-z][\w-]*)", path.read_text(encoding="utf-8")):
                 with self.subTest(page=path.name, command=command):
                     self.assertIn(command, commands | {"rqw"})
+
+
+class ConfigurationSchemaTest(TestCase):
+    """Checks on the schema that `invoke validate-app-config` uses."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Load the schema."""
+        cls.schema = json.loads((PACKAGE_DIR / "app-config-schema.json").read_text(encoding="utf-8"))
+
+    def test_schema_has_every_setting(self):
+        """Every setting that the code reads is in the schema, with the same default."""
+        source_schema = self.schema["properties"]["notification_sources"]["items"]
+        documented = {
+            **self.schema["properties"],
+            **self.schema["properties"]["metrics"]["properties"],
+            **source_schema["properties"],
+        }
+        pattern = re.compile(r"""(?:PLUGIN_SETTINGS|config|notification_source|\{\}\))\.get\(\s*"(\w+)""")
+        used = {name for path in MODULES for name in pattern.findall(path.read_text(encoding="utf-8"))}
+        self.assertIn("folder", used)
+        self.assertEqual(used - set(documented), set())
+        for name, default in CircuitMaintenanceConfig.default_settings.items():
+            with self.subTest(setting=name):
+                self.assertEqual(documented[name]["default"], default)
+        labels = source_schema["properties"]["labels"]["properties"]
+        self.assertEqual(set(labels), {status.value for status in MessageProcessingStatus})
+
+    def test_schema_rejects_mistakes(self):
+        """A configuration with a misspelled, missing or badly typed setting is not valid."""
+        source = {"name": "mailbox", "url": "imap://localhost", "account": "me", "secret": "a"}
+        jsonschema.validate({"notification_sources": [source]}, self.schema)
+        for mistake in (
+            {"dashboard_days": 30},
+            {"dashboard_n_days": "30"},
+            {"notification_sources": source},
+            {"notification_sources": [{**source, "password": "a"}]},
+            {"notification_sources": [{"name": "mailbox"}]},
+            {"metrics": {"enabled": True}},
+        ):
+            with self.subTest(mistake=mistake), self.assertRaises(jsonschema.ValidationError):
+                jsonschema.validate(mistake, self.schema)
