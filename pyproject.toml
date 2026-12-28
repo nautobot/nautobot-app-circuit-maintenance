@@ -35,9 +35,12 @@ circuit-maintenance-parser = "^2.0.0"
 exchangelib = { version = ">=5.1.0", optional = true }
 # TODO: gmail-auth should be optional.
 google-api-python-client = "^2.9.0"
+google-auth = ">=2.0.0,<3.0.0"
 google-auth-httplib2 = "^0.1.0"
 google-auth-oauthlib = "^0.5.0"
 markdown = "!=3.3.5"  # Added due an issue with Markdown 3.3.5
+oauthlib = ">=3.1.0,<5.0.0"
+python-dateutil = ">=2.8.2,<3.0.0"
 nautobot-capacity-metrics = {version = ">=4.0.0,<5.0.0", optional = true }
 pydantic = ">=1.10.4,<3"
 
@@ -47,6 +50,7 @@ coverage = "*"
 django-debug-toolbar = "<6.0.0"
 invoke = "*"
 ipython = "*"
+mypy = ">=2.5.0,<3.0.0"
 pylint = "*"
 pylint-django = ">=2.5.4"
 pylint-nautobot = ">=0.3.1"
@@ -131,6 +135,13 @@ select = [
     "F", "E", "W",  # flake8
     "S",  # bandit
     "I",  # isort
+    "B",  # flake8-bugbear: likely bugs, such as mutable defaults
+    "DJ",  # flake8-django
+    "DTZ",  # flake8-datetimez: naive datetimes
+    "PIE",  # flake8-pie: duplicated class fields and similar slips
+    "PLE",  # pylint errors
+    "RUF013",  # A parameter that defaults to `None` without being `Optional`
+    "TID251",  # The banned APIs below
 ]
 ignore = [
     # warning: `one-blank-line-before-class` (D203) and `no-blank-line-before-class` (D211) are incompatible.
@@ -151,6 +162,10 @@ ignore = [
     "E501", # Line too long
 ]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"django.db.IntegrityError".msg = "Notifications are processed in a transaction, which is unusable after a database error. Use `get_or_create()`, or check before saving."
+"django.db.utils.IntegrityError".msg = "Notifications are processed in a transaction, which is unusable after a database error. Use `get_or_create()`, or check before saving."
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
@@ -162,6 +177,18 @@ convention = "google"
     "D",
     "S"
 ]
+
+[tool.mypy]
+# Nautobot has no type information and the Django plugin of mypy crashes on it, so anything that comes from them is `Any`.
+files = ["nautobot_circuit_maintenance"]
+exclude = ["/migrations/", "/tests/"]
+python_version = "3.10"
+check_untyped_defs = true
+ignore_missing_imports = true
+follow_imports = "silent"
+disable_error_code = ["var-annotated"]
+warn_redundant_casts = true
+warn_unused_ignores = true
 
 [tool.coverage.run]
 disable_warnings = ["already-imported"]

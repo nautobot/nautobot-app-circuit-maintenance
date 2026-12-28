@@ -1,0 +1,1 @@
+Declared the `google-auth`, `oauthlib` and `python-dateutil` packages, which the app imports directly, as dependencies.

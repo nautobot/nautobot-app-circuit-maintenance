@@ -139,7 +139,7 @@ def _build_notification_fixtures():
     providers = [Provider.objects.create(name=f"Notification Provider {i}") for i in range(1, 4)]
     sources = [NotificationSource.objects.create(name=f"notification-source-{i}") for i in range(1, 4)]
     maintenances = _create_maintenances(3)
-    for i, (provider, source, maintenance) in enumerate(zip(providers, sources, maintenances), start=1):
+    for i, (provider, source, maintenance) in enumerate(zip(providers, sources, maintenances, strict=False), start=1):
         raw_notification = RawNotification.objects.create(
             raw=b"raw",
             subject=f"Maintenance notice {i}",

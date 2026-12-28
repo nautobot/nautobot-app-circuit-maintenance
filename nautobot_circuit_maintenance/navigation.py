@@ -34,7 +34,7 @@ menu_items = (
                         link="plugins:nautobot_circuit_maintenance:rawnotification_list",
                         name="Notifications",
                         weight=300,
-                        permissions=["nautobot_circuit_maintenance.view_circuitmaintenance"],
+                        permissions=["nautobot_circuit_maintenance.view_rawnotification"],
                     ),
                     NavMenuItem(
                         link="plugins:nautobot_circuit_maintenance:notificationsource_list",

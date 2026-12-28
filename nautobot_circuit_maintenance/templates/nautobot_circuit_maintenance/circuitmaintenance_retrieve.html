@@ -99,21 +99,17 @@
                         {% endif %}
                     </td>
                     <td>
-                    {% if circuit.circuit.circuit_termination_a.location %}
-                        <a href="{{ circuit.circuit.circuit_termination_a.location.get_absolute_url }}">{{ circuit.circuit.circuit_termination_a.location }}</a>
-                    {% elif circuit.circuit.circuit_termination_a.provider_network %}
-                        <a href="{{ circuit.circuit.circuit_termination_a.provider_network.get_absolute_url }}">{{ circuit.circuit.circuit_termination_a.provider_network }}</a>
+                    {% if circuit.circuit.circuit_termination_a.provider_network %}
+                        {{ circuit.circuit.circuit_termination_a.provider_network|hyperlinked_object }}
                     {% else %}
-                        <a href="{{ circuit.circuit.circuit_termination_a.location.get_absolute_url }}">{{ circuit.circuit.circuit_termination_a.location }}</a>
+                        {{ circuit.circuit.circuit_termination_a.location|hyperlinked_object }}
                     {% endif %}
                     </td>
                     <td>
-                    {% if circuit.circuit.circuit_termination_z.location %}
-                        <a href="{{ circuit.circuit.circuit_termination_z.location.get_absolute_url }}">{{ circuit.circuit.circuit_termination_z.location }}</a>
-                    {% elif circuit.circuit.circuit_termination_z.provider_network %}
-                        <a href="{{ circuit.circuit.circuit_termination_z.provider_network.get_absolute_url }}">{{ circuit.circuit.circuit_termination_z.provider_network }}</a>
+                    {% if circuit.circuit.circuit_termination_z.provider_network %}
+                        {{ circuit.circuit.circuit_termination_z.provider_network|hyperlinked_object }}
                     {% else %}
-                        <a href="{{ circuit.circuit.circuit_termination_z.location.get_absolute_url }}">{{ circuit.circuit.circuit_termination_z.location }}</a>
+                        {{ circuit.circuit.circuit_termination_z.location|hyperlinked_object }}
                     {% endif %}
                     </td>
                     <td>

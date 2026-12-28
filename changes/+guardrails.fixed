@@ -1,0 +1,15 @@
+Fixed an older notification overwriting a newer one when a Circuit Maintenance had three or more notifications.
+Fixed the Exchange (EWS) notification source, which failed on every run because of an invalid logging call.
+Fixed emails without a subject or date, and authentication errors without a message, stopping the whole notification Job or validation.
+Fixed senders with a `+` or other special characters in their address, and Exchange senders with upper case letters, not being matched to their Provider.
+Fixed the notification Job failing for Providers whose parser custom field was cleared.
+Fixed Gmail searches and labels not being retried after a temporary Google API error.
+Fixed the check of an unreachable IMAP server blocking the web request until the operating system gave up.
+Fixed the overlap Job failing when `overlap_job_exclude_no_impact` was enabled.
+Fixed the dashboard counting from the day on which Nautobot was started instead of from today.
+Fixed the Note page not showing the level, comment and maintenance of the Note.
+Fixed the "Notifications" menu item requiring the permission to view Circuit Maintenances instead of Raw Notifications.
+Fixed links to nowhere on the Circuit Maintenance and Raw Notification pages when a circuit side or source is missing.
+Fixed Circuit Impact bulk edit offering to clear the impact, which always failed.
+Fixed metric labels moving to the wrong name when a circuit termination has no location.
+Fixed a server error when starting the Google authorization for a source that does not use Google OAuth.

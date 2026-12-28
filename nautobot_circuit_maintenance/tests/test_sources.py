@@ -269,7 +269,7 @@ class TestIMAPSource(TestCase):
             f"Skipping {new_provider.name} because these providers have no email configured.", extra=ANY
         )
         job.logger.info.assert_called_with(
-            f"No notifications received for {original_provider}, {new_provider} since {datetime.datetime.fromtimestamp(since).strftime('%d-%b-%Y')} from {notification_source.name}",
+            f"No notifications received for {original_provider}, {new_provider} since {datetime.datetime.fromtimestamp(since, tz=datetime.timezone.utc).strftime('%d-%b-%Y')} from {notification_source.name}",
             extra=ANY,
         )
 
@@ -510,7 +510,7 @@ class TestGmailAPISource(TestCase):
             f"Skipping {new_provider.name} because these providers have no email configured.", extra=ANY
         )
         self.job.logger.info.assert_called_with(
-            f"No notifications received for {original_provider}, {new_provider} since {datetime.datetime.fromtimestamp(since).strftime('%d-%b-%Y')} from {notification_source.name}",
+            f"No notifications received for {original_provider}, {new_provider} since {datetime.datetime.fromtimestamp(since, tz=datetime.timezone.utc).strftime('%d-%b-%Y')} from {notification_source.name}",
             extra=ANY,
         )
 
@@ -788,15 +788,13 @@ class TestExchangeWebService(TestCase):
 
         with self.subTest("log_debug called with mailbox.count"):
             mailbox = session_mock.inbox.__truediv__().filter()  # pylint: disable=unnecessary-dunder-call
-            job_mock.logger.debug.assert_any_call(
-                message=f"Fetched {mailbox.count()} emails from {ews_source.name} source."
-            )
+            job_mock.logger.debug.assert_any_call(f"Fetched {mailbox.count()} emails from {ews_source.name} source.")
 
     @patch("nautobot_circuit_maintenance.handle_notifications.sources.ExchangeWebService.open_session")
     def test_receive_notifications__with_since_timestamp(self, open_session_mock):
         """Test EWS receive_notifications method."""
         job_mock = MockedJob()
-        since_timestamp = datetime.datetime(2021, 9, 20, 17, 49, 50, 0)
+        since_timestamp = datetime.datetime(2021, 9, 20, 17, 49, 50, 0, tzinfo=datetime.timezone.utc)
         session_mock = MagicMock()
         ews_source = self._get_ews_source_instance()
         ews_source.emails_to_fetch = ["noc@nsp"]
@@ -813,8 +811,7 @@ class TestExchangeWebService(TestCase):
             session_mock.inbox.filter.assert_any_call(sender__in=["noc@nsp"])
 
         with self.subTest("mailbox filter called with datetime_received__gte"):
-            epoch = int(since_timestamp.strftime("%s"))
-            since_time = exchangelib.EWSDateTime.fromtimestamp(epoch, tz=exchangelib.UTC)
+            since_time = exchangelib.EWSDateTime(2021, 9, 20, 17, 49, 50, tzinfo=exchangelib.UTC)
             mailbox = session_mock.inbox.filter.return_value
             mailbox.filter.assert_called_once_with(datetime_received__gte=since_time)
 

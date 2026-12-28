@@ -8,8 +8,6 @@ from django.test import TestCase
 
 from nautobot_circuit_maintenance.jobs.location_search import check_for_overlap
 
-DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
-
 
 class MockCircuitMaintenance(NamedTuple):
     start_time: datetime
@@ -19,12 +17,12 @@ class MockCircuitMaintenance(NamedTuple):
 class TestOverlap(TestCase):
     def test_check_for_overlap_false(self):
         record1 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 10:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-04 12:00:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 10:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-04 12:00:00+00:00"),
         )
         record2 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-05 10:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-05 12:00:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-05 10:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-05 12:00:00+00:00"),
         )
 
         result = check_for_overlap(record1, record2)
@@ -32,12 +30,12 @@ class TestOverlap(TestCase):
 
     def test_check_for_overlap_true(self):
         record1 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 10:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-04 12:00:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 10:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-04 12:00:00+00:00"),
         )
         record2 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 11:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-05 12:00:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 11:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-05 12:00:00+00:00"),
         )
 
         result = check_for_overlap(record1, record2)
@@ -45,12 +43,12 @@ class TestOverlap(TestCase):
 
     def test_check_for_overlap_same_day_true(self):
         record1 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 10:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-04 12:00:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 10:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-04 12:00:00+00:00"),
         )
         record2 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 11:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-04 11:30:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 11:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-04 11:30:00+00:00"),
         )
 
         result = check_for_overlap(record1, record2)
@@ -58,12 +56,12 @@ class TestOverlap(TestCase):
 
     def test_check_for_overlap_same_day_false(self):
         record1 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 10:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-04 12:00:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 10:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-04 12:00:00+00:00"),
         )
         record2 = MockCircuitMaintenance(
-            start_time=datetime.strptime("2020-10-04 09:00:00", DATE_FORMAT),
-            end_time=datetime.strptime("2020-10-04 09:30:00", DATE_FORMAT),
+            start_time=datetime.fromisoformat("2020-10-04 09:00:00+00:00"),
+            end_time=datetime.fromisoformat("2020-10-04 09:30:00+00:00"),
         )
 
         result = check_for_overlap(record1, record2)

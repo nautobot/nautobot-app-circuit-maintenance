@@ -142,6 +142,14 @@ class GoogleOAuthViewsTest(TestCase):
         url = reverse("plugins:nautobot_circuit_maintenance:google_authorize", kwargs={"name": "no such source"})
         self.assertHttpStatus(self.client.get(url), 404)
 
+    def test_authorize_other_kind_of_source_returns_404(self):
+        """Only a source with Google OAuth credentials has an authorization flow."""
+        self.add_permissions("nautobot_circuit_maintenance.change_notificationsource")
+        config = settings.PLUGINS_CONFIG["nautobot_circuit_maintenance"]["notification_sources"][0]
+        config.update({"url": "imap://localhost", "secret": "a"})
+        self.assertHttpStatus(self.client.get(self.authorize_url), 404)
+        self._assert_no_flow_in_session()
+
     def test_permission_constrained_to_another_source(self):
         """`change` permission on a different Notification Source does not allow linking this one."""
         self.add_permissions("nautobot_circuit_maintenance.change_notificationsource")

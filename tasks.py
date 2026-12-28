@@ -491,7 +491,7 @@ def logs(context, service=None, follow=False, tail=0):
         "plain": "Flag to run nbshell in plain mode (default: False)",
     },
 )
-def nbshell(context, file="", env={}, plain=False):
+def nbshell(context, file="", env=None, plain=False):
     """Launch an interactive nbshell session."""
     command = [
         "nautobot-server",
@@ -499,7 +499,7 @@ def nbshell(context, file="", env={}, plain=False):
         "--plain" if plain else "",
         f"< '{file}'" if file else "",
     ]
-    run_command(context, " ".join(command), pty=not bool(file), command_env=env)
+    run_command(context, " ".join(command), pty=not bool(file), command_env=env or {})
 
 
 @task
@@ -937,6 +937,12 @@ def ruff(context, action=None, target=None, fix=False, diff=False, output_format
         raise Exit(code=exit_code)
 
 
+@task
+def mypy(context):
+    """Check the types with mypy."""
+    run_command(context, "mypy")
+
+
 @task(
     help={
         "target": "File or directory to inspect, repeatable (default: all files in the project will be inspected)",
@@ -1119,6 +1125,8 @@ def tests(context, failfast=False, keepdb=False, no_input=False, lint_only=False
     # Sorted loosely from fastest to slowest
     print("Running ruff...")
     ruff(context)
+    print("Running mypy...")
+    mypy(context)
     print("Running djlint...")
     djlint(context)
     print("Running yamllint...")

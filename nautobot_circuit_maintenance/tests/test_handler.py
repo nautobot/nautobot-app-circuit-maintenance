@@ -114,7 +114,7 @@ class TestHandleNotificationsJob(TestCase):  # pylint: disable=too-many-public-m
         self.source = Source(name=self.notification_source.name, url="http://example.com")
         self.job = HandleCircuitMaintenanceNotifications()
         self.job.logger = MockedLogger()
-        setattr(self.job, "debug", True)
+        self.job.debug = True
 
     def test_run_simple(self):
         """Test the simple execution to create a Circuit Maintenance."""
