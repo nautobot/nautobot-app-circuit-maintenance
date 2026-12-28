@@ -8940,4 +8940,4 @@ ews = ["exchangelib"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.15"
-content-hash = "95c6d17c14abec0f81a76d7055f9631c83ef21674523b31802774e71bb097da6"
+content-hash = "8865eaff2ead00cc2cb0d5e6d13f46c0e7212807911f7305539d1c57d1f02879"
