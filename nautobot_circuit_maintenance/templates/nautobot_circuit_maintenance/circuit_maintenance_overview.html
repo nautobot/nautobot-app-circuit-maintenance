@@ -9,55 +9,55 @@
 {% endblock header %}
 {% block content %}
 
-<h1>{% block title %}Circuit Maintenance Dashboard{% endblock title %}</h1>
-<div class="col">
+    <h1>{% block title %}Circuit Maintenance Dashboard{% endblock title %}</h1>
+    <div class="col">
     <!-- Visual block -->
-    <div class="card mb-3">
-        <div class="container">
-            <h3 class="text s-2 p-3">Circuits With Maintenances in the Next {{ n_days }} Days</h3>
-            <table class="table table-hover nb-table-headings">
-                <thead>
-                    <tr>
-                        <th>Circuit ID</th>
-                        <th>Location</th>
-                        <th>Circuit Status</th>
-                        <th>Maintenance Start</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for maintenance in upcoming_maintenances %}
-                        {% for circuit in maintenance.circuits %}
-                            <tr>
-                                <td>
-                                    <a href="{{ circuit.get_absolute_url }}">{{ circuit.cid }}</a>
-                                </td>
-                                <td>
-                                    {% if circuit.circuit_termination_a.connected_endpoint %}
-                                        {% with circuit_term_a_location=circuit.circuit_termination_a.connected_endpoint.parent.location %}
+        <div class="card mb-3">
+            <div class="container">
+                <h3 class="text s-2 p-3">Circuits With Maintenances in the Next {{ n_days }} Days</h3>
+                <table class="table table-hover nb-table-headings">
+                    <thead>
+                        <tr>
+                            <th>Circuit ID</th>
+                            <th>Location</th>
+                            <th>Circuit Status</th>
+                            <th>Maintenance Start</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for maintenance in upcoming_maintenances %}
+                            {% for circuit in maintenance.circuits %}
+                                <tr>
+                                    <td>
+                                        <a href="{{ circuit.get_absolute_url }}">{{ circuit.cid }}</a>
+                                    </td>
+                                    <td>
+                                        {% if circuit.circuit_termination_a.connected_endpoint %}
+                                            {% with circuit_term_a_location=circuit.circuit_termination_a.connected_endpoint.parent.location %}
                                         {% comment %}Fix up this line after if move to Jinja templating. Unable to shrink due to whitespace {% endcomment %}
-                                            <a href="{{ circuit_term_a_location.get_absolute_url }}">{{ circuit_term_a_location.name }}</a>
-                                            {% if circuit.circuit_termination_z.connected_endpoint and circuit_term_a_location != circuit.circuit_termination_z.connected_endpoint.parent.location %}
-                                            | <a href="{{ circuit.circuit_termination_z.connected_endpoint.parent.location.get_absolute_url }}">{{ circuit.circuit_termination_z.connected_endpoint.parent.location.name }}</a>
-                                            {% endif %}
-                                        {% endwith %}
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {{ circuit.status.name }}
-                                </td>
-                                <td>
-                                    {{ maintenance.start_time | date:'Y-m-d H:i e' }}
-                                </td>
-                            </tr>
+                                                <a href="{{ circuit_term_a_location.get_absolute_url }}">{{ circuit_term_a_location.name }}</a>
+                                                {% if circuit.circuit_termination_z.connected_endpoint and circuit_term_a_location != circuit.circuit_termination_z.connected_endpoint.parent.location %}
+                                                    | <a href="{{ circuit.circuit_termination_z.connected_endpoint.parent.location.get_absolute_url }}">{{ circuit.circuit_termination_z.connected_endpoint.parent.location.name }}</a>
+                                                {% endif %}
+                                            {% endwith %}
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {{ circuit.status.name }}
+                                    </td>
+                                    <td>
+                                        {{ maintenance.start_time | date:'Y-m-d H:i e' }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
                         {% endfor %}
-                    {% endfor %}
-                </tbody>
-            </table>
+                    </tbody>
+                </table>
+            </div>
         </div>
-    </div>
-    <div class="card">
-        <div class="container card-body">
-            <h3 class="text-start">Devices with Maintenances in the Next {{ n_days }} Days</h3>
+        <div class="card">
+            <div class="container card-body">
+                <h3 class="text-start">Devices with Maintenances in the Next {{ n_days }} Days</h3>
                 <table class="table table-hover nb-table-headings">
                     <thead>
                         <tr>
@@ -72,7 +72,7 @@
                                     <tr>
                                         <td>
                                             {% with device_obj=circuit.circuit_termination_a.connected_endpoint.parent %}
-                                            <a href="{{ device_obj.get_absolute_url }}">{{ device_obj.name }}</a> 
+                                                <a href="{{ device_obj.get_absolute_url }}">{{ device_obj.name }}</a>
                                             {% endwith %}
                                         </td>
                                         <td>
@@ -84,7 +84,7 @@
                                     <tr>
                                         <td>
                                             {% with device_obj=circuit.circuit_termination_z.connected_endpoint.parent %}
-                                            <a href="{{ device_obj.get_absolute_url }}">{{ device_obj.name }}</a>
+                                                <a href="{{ device_obj.get_absolute_url }}">{{ device_obj.name }}</a>
                                             {% endwith %}
                                         </td>
                                         <td>
@@ -110,16 +110,16 @@
                     </thead>
                     <tbody>
                         {% for cm_metric_key, cm_metric_value in circuit_maint_metric_data.items %}
-                        <tr>
-                            <td>{{ cm_metric_key }}</td>
-                            <td>{{ cm_metric_value }}</td>
-                        </tr>
+                            <tr>
+                                <td>{{ cm_metric_key }}</td>
+                                <td>{{ cm_metric_value }}</td>
+                            </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
-</div>
+    </div>
 
 {% endblock content %}

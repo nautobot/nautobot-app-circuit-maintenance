@@ -25,17 +25,17 @@
                 <td>
                     <a href="{% url 'plugins:nautobot_circuit_maintenance:circuitmaintenance' pk=object.maintenance.id %}"
                     >{{ object.maintenance }}</a
-                    >
-                </td>
-            </tr>
-            <tr>
-                <td>Comment</td>
-                <td>{{ object.comment }}</td>
-            </tr>
-            <tr>
-                <td>Last Updated</td>
-                <td>{{ object.last_updated }}</td>
-            </tr>
-        </table>
-    </div>
+                        >
+                    </td>
+                </tr>
+                <tr>
+                    <td>Comment</td>
+                    <td>{{ object.comment }}</td>
+                </tr>
+                <tr>
+                    <td>Last Updated</td>
+                    <td>{{ object.last_updated }}</td>
+                </tr>
+            </table>
+        </div>
 {% endblock content_left_page %}
