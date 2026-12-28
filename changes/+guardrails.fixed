@@ -13,3 +13,4 @@ Fixed links to nowhere on the Circuit Maintenance and Raw Notification pages whe
 Fixed Circuit Impact bulk edit offering to clear the impact, which always failed.
 Fixed metric labels moving to the wrong name when a circuit termination has no location.
 Fixed a server error when starting the Google authorization for a source that does not use Google OAuth.
+Fixed the edit and delete buttons of Notes on the Circuit Maintenance page, which had no icon.
