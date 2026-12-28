@@ -7,9 +7,11 @@ import google_auth_oauthlib
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.urls.exceptions import NoReverseMatch
+from django.utils import timezone
 from nautobot.apps.ui import (
     Button,
     ButtonColorChoices,
@@ -35,7 +37,7 @@ from rest_framework.decorators import action
 
 from nautobot_circuit_maintenance import filters, forms, models, tables
 from nautobot_circuit_maintenance.api import serializers
-from nautobot_circuit_maintenance.handle_notifications.sources import RedirectAuthorize, Source
+from nautobot_circuit_maintenance.handle_notifications.sources import GmailAPIOauth, RedirectAuthorize, Source
 
 logger = logging.getLogger(__name__)
 
@@ -55,17 +57,17 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
     table = tables.CircuitMaintenanceTable
     template_name = "nautobot_circuit_maintenance/circuit_maintenance_overview.html"
     queryset = models.CircuitMaintenance.objects.all()  # Needs to remain all objects, otherwise other calcs will fail.
-    today = datetime.date.today()
     extra_content = None
 
     def extra_context(self):
         """Extra content method on."""
         # add global aggregations to extra context.
+        today = timezone.localdate()
         n_days = settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get("dashboard_n_days")
-        maintenance_in_upcoming_days = self.get_maintenances_next_n_days(start_date=self.today, n_days=n_days)
+        maintenance_in_upcoming_days = self.get_maintenances_next_n_days(start_date=today, n_days=n_days)
 
         # Get historical matrix for number of maintenances, includes calculating the average number per month
-        historical_matrix = self._get_historical_matrix(start_date=self.today)
+        historical_matrix = self._get_historical_matrix(start_date=today)
 
         ###############################################################
         # Get Average duration for the maintenances
@@ -85,12 +87,12 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
             average_maintenance_duration = "No maintenances found."
 
         # Get count of upcoming maintenances
-        future_maintenance_count = self.calculate_future_maintenances(start_date=self.today)
+        future_maintenance_count = self.calculate_future_maintenances(start_date=today)
 
         circuit_object_count = Circuit.objects.count()
         if circuit_object_count > 0:
             circuit_count_ratio = round(
-                len(self.get_maintenances_next_n_days(start_date=self.today, n_days=n_days)) / circuit_object_count,
+                len(self.get_maintenances_next_n_days(start_date=today, n_days=n_days)) / circuit_object_count,
                 2,
             )
         else:
@@ -129,7 +131,7 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
         Returns:
             List: List of maintenances that are up coming
         """
-        start_date_midnight = datetime.datetime.combine(start_date, datetime.datetime.min.time())
+        start_date_midnight = timezone.make_aware(datetime.datetime.combine(start_date, datetime.time.min))
         end_date_midnight = start_date_midnight + datetime.timedelta(days=n_days)
         maintenances = self.queryset.filter(start_time__gte=start_date_midnight, start_time__lte=end_date_midnight)
 
@@ -142,7 +144,7 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
             start_date (datetime.date): Date to start the search.
             n_days (int): Should be a negative number for the number of days.
         """
-        start_date_midnight = datetime.datetime.combine(start_date, datetime.datetime.min.time())
+        start_date_midnight = timezone.make_aware(datetime.datetime.combine(start_date, datetime.time.min))
         end_date_midnight = start_date_midnight + datetime.timedelta(days=n_days)
         maintenances = self.queryset.filter(start_time__gte=end_date_midnight, start_time__lte=start_date_midnight)
 
@@ -182,7 +184,7 @@ class CircuitMaintenanceOverview(ObjectListView):  # pylint: disable=too-many-lo
             int: Count of future maintenances
         """
         count = self.queryset.filter(
-            start_time__gte=datetime.datetime.combine(start_date, datetime.datetime.min.time())
+            start_time__gte=timezone.make_aware(datetime.datetime.combine(start_date, datetime.time.min))
         ).count()
 
         return count
@@ -448,6 +450,8 @@ def google_authorize(request, name):
         models.NotificationSource.objects.restrict(request.user, "change"), name=name
     )
     source = Source.init(name=notification_source.name)
+    if not isinstance(source, GmailAPIOauth):
+        raise Http404("Only a Gmail source with OAuth credentials can be authorized.")
     request.session["CLIENT_SECRETS_FILE"] = source.credentials_file
     request.session["SCOPES"] = source.SCOPES + source.extra_scopes
     request.session["SOURCE_NAME"] = notification_source.name

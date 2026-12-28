@@ -2,7 +2,7 @@
 # pylint: disable=duplicate-code,too-many-public-methods
 """Test for Circuit Maintenace Views."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest import skip
 from unittest.mock import patch
 
@@ -39,18 +39,6 @@ class CircuitMaintenanceTest(ViewTestCases.PrimaryObjectViewTestCase):
 
     def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
         """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_notes(self):
-        pass
-
-    @skip("Issue https://github.com/nautobot/nautobot/issues/3419")
-    def test_queryset_to_csv(self):
-        pass
 
     @classmethod
     def setUpTestData(cls):
@@ -104,22 +92,6 @@ class CircuitImpactTest(ViewTestCases.OrganizationalObjectViewTestCase):
 
     def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
         """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_notes(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_list_objects_unknown_filter_no_strict_filtering(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_list_objects_unknown_filter_strict_filtering(self):
-        pass
 
     @classmethod
     def setUpTestData(cls):
@@ -201,30 +173,6 @@ class NoteTest(ViewTestCases.OrganizationalObjectViewTestCase):
     def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
         """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
 
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_anonymous(self):
-        pass
-
-    @skip("Not Implemented")
-    def test_list_objects_unknown_filter_no_strict_filtering(self):
-        pass
-
-    @skip("Not Implemented")
-    def test_list_objects_unknown_filter_strict_filtering(self):
-        pass
-
-    @skip("Not Implemented")
-    def test_get_object_notes(self):
-        pass
-
-    @skip("Issue https://github.com/nautobot/nautobot/issues/3419")
-    def test_queryset_to_csv(self):
-        pass
-
     @classmethod
     def setUpTestData(cls):
         """Setup environment for testing."""
@@ -299,14 +247,6 @@ class NotificationSourceTest(
 
     def assertInstanceEqual(self, instance, data, api=False):  # pylint: disable=arguments-differ
         """Used to overwrite inbuilt function. Causing type issues for datetimepicker."""
-
-    @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
-    def test_get_object_anonymous(self):
-        pass
 
     @classmethod
     def setUpTestData(cls):
@@ -596,10 +536,6 @@ class RawNotificationTest(
         """TODO: fix because it's checking the get_absolute_url() in a wrong page."""
 
     @skip("Not implemented yet.")
-    def test_has_advanced_tab(self):
-        pass
-
-    @skip("Not implemented yet.")
     def test_get_object_anonymous(self):
         pass
 
@@ -714,7 +650,7 @@ class DashboardTest(ModelViewTestCase):
         cls.seven_days = []
         cls.thirty_days = []
         cls.year_days = []
-        cls.test_date = datetime.strptime("2022-08-25", "%Y-%m-%d").date()
+        cls.test_date = date(2022, 8, 25)
         circuit_maintenances_create_list = [
             {
                 "name": "UT-TEST-1",
@@ -834,7 +770,7 @@ class DashboardTestZeroMaintenances(ModelViewTestCase):
         cls.seven_days = []
         cls.thirty_days = []
         cls.year_days = []
-        cls.test_date = datetime.strptime("2022-08-25", "%Y-%m-%d").date()
+        cls.test_date = date(2022, 8, 25)
 
     def test_get_maintenances_next_n_days(self):
         """Test get maintenances in the next n days."""

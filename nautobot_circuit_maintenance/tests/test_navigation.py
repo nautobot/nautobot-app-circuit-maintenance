@@ -55,7 +55,7 @@ class NavigationMenuTestCase(TestCase):
                 "link": "plugins:nautobot_circuit_maintenance:rawnotification_list",
                 "name": "Notifications",
                 "weight": 300,
-                "permissions": {"nautobot_circuit_maintenance.view_circuitmaintenance"},
+                "permissions": {"nautobot_circuit_maintenance.view_rawnotification"},
             },
             {
                 "link": "plugins:nautobot_circuit_maintenance:notificationsource_list",
@@ -66,7 +66,7 @@ class NavigationMenuTestCase(TestCase):
         ]
 
         self.assertEqual(len(self.group.items), len(expected_items))
-        for item, expected in zip(self.group.items, expected_items):
+        for item, expected in zip(self.group.items, expected_items, strict=True):
             with self.subTest(item=expected["name"]):
                 # Nautobot resolves NavMenuItem.link to a URL path at app-load time,
                 # so compare against the reversed route rather than the raw route name.

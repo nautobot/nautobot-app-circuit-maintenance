@@ -74,11 +74,15 @@ class AppMetricTests(TestCase):
             end_time=datetime.now(timezone.utc) + timedelta(minutes=21),
         )
 
-        CircuitImpact.objects.create(circuit=getattr(self, "circuit_1"), maintenance=self.circuit_maintenance_1)
         CircuitImpact.objects.create(
-            circuit=getattr(self, "circuit_2"), maintenance=self.circuit_maintenance_1, impact="NO-IMPACT"
+            circuit=Circuit.objects.get(cid="Circuit 1"), maintenance=self.circuit_maintenance_1
         )
-        CircuitImpact.objects.create(circuit=getattr(self, "circuit_3"), maintenance=self.circuit_maintenance_3)
+        CircuitImpact.objects.create(
+            circuit=Circuit.objects.get(cid="Circuit 2"), maintenance=self.circuit_maintenance_1, impact="NO-IMPACT"
+        )
+        CircuitImpact.objects.create(
+            circuit=Circuit.objects.get(cid="Circuit 3"), maintenance=self.circuit_maintenance_3
+        )
         # Circuit 4 and 5 have no maintenance attached
 
     def test_metric_circuit_operational(self):

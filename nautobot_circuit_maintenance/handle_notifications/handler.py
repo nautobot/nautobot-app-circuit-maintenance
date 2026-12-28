@@ -201,9 +201,9 @@ def create_or_update_circuit_maintenance(
         circuit_maintenance_entry = CircuitMaintenance.objects.get(name=maintenance_id)
         # Using the RawNotification.stamp as the reference to sort because it's the one that takes into account the
         # source receving time.
-        last_parsed_notification = (
-            circuit_maintenance_entry.parsednotification_set.order_by("raw_notification__stamp").reverse().last()
-        )
+        last_parsed_notification = circuit_maintenance_entry.parsednotification_set.order_by(
+            "raw_notification__stamp"
+        ).last()
 
         # If the notification is older than the latest one used to update the CircuitMaintenance, we skip updating it
         parser_maintenance_datetime = datetime.datetime.fromtimestamp(
@@ -229,7 +229,7 @@ def create_or_update_circuit_maintenance(
 
 def get_maintenances_from_notification(job: Job, notification: MaintenanceNotification, provider: Provider):
     """Use the `circuit_maintenance_parser` library to get Maintenances from the notification."""
-    provider_type = provider.cf.get("provider_parser_circuit_maintenances", "").lower() or provider.name
+    provider_type = (provider.cf.get("provider_parser_circuit_maintenances") or "").lower() or provider.name
 
     parser_provider = init_provider(provider_type=provider_type)
     if not parser_provider:
@@ -242,7 +242,7 @@ def get_maintenances_from_notification(job: Job, notification: MaintenanceNotifi
     data_to_process = NotificationData.init_from_email_bytes(notification.raw_payload)
     if not data_to_process:
         job.logger.error(
-            "Notification data was not accepted by the parser: {notification.raw_payload}",
+            "Notification data was not accepted by the parser.",
             extra={"object": notification},
         )
         notification.source.tag_message(job, notification.msg_id, MessageProcessingStatus.PARSING_FAILED)
@@ -280,7 +280,7 @@ def create_raw_notification(
     job: Job,
     notification: MaintenanceNotification,
     provider: Provider,
-) -> RawNotification:
+) -> Optional[RawNotification]:
     """Create a RawNotification.
 
     If it already exists, we return `None` to signal we are skipping it.
@@ -491,7 +491,7 @@ class HandleCircuitMaintenanceNotifications(Job):
         raw_notification_ids = []
         for notification in notifications:
             self.logger.info(
-                f"Processing notification `{notification.subject}` with ID `{notification.msg_id}` from source `{notification.source.name}`."
+                f"Processing notification `{notification.subject}` with ID `{notification.msg_id.decode()}` from source `{notification.source.name}`."
             )
             try:
                 with transaction.atomic():

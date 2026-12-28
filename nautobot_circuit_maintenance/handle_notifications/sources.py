@@ -9,7 +9,7 @@ import logging
 import os
 import re
 import time
-from typing import Dict, Iterable, List, Optional, Tuple, Type, TypeVar, Union
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Type, Union
 from urllib.parse import urlparse
 
 try:
@@ -22,8 +22,7 @@ from django.conf import settings
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import Resource, build
+from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from nautobot.circuits.models import Provider
 from nautobot.extras.jobs import Job
@@ -37,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 # pylint: disable=broad-except
 
-T = TypeVar("T", bound="Source")  # pylint: disable=invalid-name
+IMAP_TIMEOUT_SECONDS = 60
 
 
 class Source(BaseModel):
@@ -51,7 +50,7 @@ class Source(BaseModel):
         raise NotImplementedError
 
     def receive_notifications(
-        self, job: Job, since_timestamp: datetime.datetime = None
+        self, job: Job, since_timestamp: Optional[datetime.datetime] = None
     ) -> Iterable["MaintenanceNotification"]:
         """Function to retrieve notifications since one moment in time.
 
@@ -99,15 +98,15 @@ class Source(BaseModel):
             raise
         except Exception as exc:
             is_authenticated = False
-            if isinstance(exc.args[0], bytes):
-                message = str(exc.args[0].decode())
+            if exc.args and isinstance(exc.args[0], bytes):
+                message = exc.args[0].decode()
             else:
-                message = str(exc)
+                message = str(exc) or type(exc).__name__
 
         return is_authenticated, message
 
     @classmethod
-    def init(cls: Type[T], name: str) -> T:  # pylint: disable=too-many-branches
+    def init(cls, name: str) -> "Source":  # pylint: disable=too-many-branches
         """Factory Pattern to get the specific Source Class depending on the scheme."""
         for notification_source in settings.PLUGINS_CONFIG.get("nautobot_circuit_maintenance", {}).get(
             "notification_sources", []
@@ -157,6 +156,7 @@ class Source(BaseModel):
 
             with open(creds_filename, encoding="utf-8") as credentials_file:
                 credentials = json.load(credentials_file)
+                gmail_api_class: Type[GmailAPI]
                 if credentials.get("type") == "service_account":
                     gmail_api_class = GmailAPIServiceAccount
                 elif "web" in credentials:
@@ -265,14 +265,10 @@ class EmailSource(Source):  # pylint: disable=abstract-method
     @staticmethod
     def extract_email_source(email_source: str) -> str:
         """Method to get the sender email address."""
-        try:
-            email_source = re.search(r"\<([-A-Za-z0-9_@.]+)\>", email_source).group(1)
-        except AttributeError:
-            try:
-                email_source = re.search(r"([-A-Za-z0-9_@.]+)", email_source).group(1)
-            except AttributeError:
-                return ""
-        return email_source.lower()
+        # Besides letters and digits, RFC 5322 allows these characters in an address: !#$%&'*+-/=?^_`{|}~
+        address = r"[-\w@.!#$%&'*+/=?^`{|}~]+"
+        match = re.search(f"<({address})>", email_source) or re.search(f"({address})", email_source)
+        return match.group(1).lower() if match else ""
 
     @staticmethod
     def get_provider_type_from_email(email_source: str) -> Optional[str]:
@@ -287,7 +283,7 @@ class EmailSource(Source):  # pylint: disable=abstract-method
         return None
 
     def process_email(
-        self, job: Job, email_message: email.message.EmailMessage, msg_id: Union[str, bytes]
+        self, job: Job, email_message: email.message.Message, msg_id: Union[str, bytes]
     ) -> Optional[MaintenanceNotification]:
         """Process an EmailMessage to create the MaintenanceNotification."""
         email_source = None
@@ -296,10 +292,8 @@ class EmailSource(Source):  # pylint: disable=abstract-method
 
         if not email_source:
             job.logger.error(
-                (
-                    "Not possible to determine the email sender from "
-                    f'"{self.source_header}: {email_message[self.source_header]}"',
-                ),
+                "Not possible to determine the email sender from "
+                f'"{self.source_header}: {email_message[self.source_header]}"',
                 extra={"object": email_message},
             )
             self.tag_message(job, msg_id, MessageProcessingStatus.UNKNOWN_PROVIDER)
@@ -314,14 +308,21 @@ class EmailSource(Source):  # pylint: disable=abstract-method
             self.tag_message(job, msg_id, MessageProcessingStatus.UNKNOWN_PROVIDER)
             return None
 
+        if not email_message["Date"]:
+            job.logger.warning(
+                f"Skipping an email from {email_source} because it has no date.", extra={"object": email_source}
+            )
+            self.tag_message(job, msg_id, MessageProcessingStatus.PARSING_FAILED)
+            return None
+
         return MaintenanceNotification(
             source=self,
             sender=email_source,
-            subject=email_message["Subject"],
+            subject=email_message["Subject"] or "",
             provider_type=provider_type,
             raw_payload=email_message.as_bytes(),
             date=email_message["Date"],
-            msg_id=msg_id,
+            msg_id=msg_id.encode() if isinstance(msg_id, str) else msg_id,
         )
 
 
@@ -332,7 +333,7 @@ class IMAP(EmailSource):
     imap_server: str
     imap_port: int = 993
 
-    session: Optional[imaplib.IMAP4_SSL] = None
+    session: Any = Field(default=None, description="The `imaplib.IMAP4_SSL` connection, once it is open.")
 
     class Config:
         """Pydantic BaseModel config."""
@@ -345,7 +346,7 @@ class IMAP(EmailSource):
         See states: https://github.com/python/cpython/blob/3.9/Lib/imaplib.py#L58
         """
         if not self.session:
-            self.session = imaplib.IMAP4_SSL(self.imap_server, self.imap_port)
+            self.session = imaplib.IMAP4_SSL(self.imap_server, self.imap_port, timeout=IMAP_TIMEOUT_SECONDS)
         if self.session.state == "NONAUTH":
             self.session.login(self.account, self.password)
 
@@ -373,7 +374,7 @@ class IMAP(EmailSource):
         return self.process_email(job, email_message, msg_id)
 
     def receive_notifications(
-        self, job: Job, since_timestamp: datetime.datetime = None
+        self, job: Job, since_timestamp: Optional[datetime.datetime] = None
     ) -> Iterable[MaintenanceNotification]:
         """Retrieve emails since an specific time, if provided."""
         self.open_session()
@@ -434,7 +435,7 @@ class ExchangeWebService(EmailSource):
     password: str = Field(..., repr=False)
     server: str
     folder: Optional[str] = None
-    session: Optional["exchangelib.Account"] = None
+    session: Any = Field(default=None, description="The `exchangelib.Account`, once it is open.")
 
     class Config:
         """Pydantic BaseModel config."""
@@ -473,7 +474,7 @@ class ExchangeWebService(EmailSource):
         self.close_session()
 
     def receive_notifications(
-        self, job: Job, since_timestamp: datetime.datetime = None
+        self, job: Job, since_timestamp: Optional[datetime.datetime] = None
     ) -> Iterable[MaintenanceNotification]:
         """Retrieve emails since an specific time, if provided."""
         self.open_session()
@@ -487,14 +488,17 @@ class ExchangeWebService(EmailSource):
 
         # Filter emails by timestamp.
         if since_timestamp:
-            epoch = int(since_timestamp.strftime("%s"))
-            since_time = exchangelib.EWSDateTime.fromtimestamp(epoch, tz=exchangelib.UTC)
+            since_time = exchangelib.EWSDateTime.fromtimestamp(int(since_timestamp.timestamp()), tz=exchangelib.UTC)
             mailbox = mailbox.filter(datetime_received__gte=since_time)
 
-        job.logger.debug(message=f"Fetched {mailbox.count()} emails from {self.name} source.")
+        job.logger.debug(f"Fetched {mailbox.count()} emails from {self.name} source.")
 
-        received_notifications = [self.get_notification_from_item(job, item) for item in mailbox]
-        job.logger.debug(message=f"Raw notifications created {len(received_notifications)} from {self.name}.")
+        received_notifications = []
+        for item in mailbox:
+            raw_notification = self.get_notification_from_item(job, item)
+            if raw_notification:
+                received_notifications.append(raw_notification)
+        job.logger.debug(f"Raw notifications created {len(received_notifications)} from {self.name}.")
 
         self.close_session()
         return received_notifications
@@ -506,7 +510,7 @@ class ExchangeWebService(EmailSource):
     ) -> Optional[MaintenanceNotification]:
         """Return a MaintenanceNotification derived from a give email item."""
         msg_id = item.id
-        email_source = item.sender.email_address
+        email_source = item.sender.email_address.lower()
 
         provider_type = self.get_provider_type_from_email(email_source)
         if not provider_type:
@@ -520,7 +524,7 @@ class ExchangeWebService(EmailSource):
         return MaintenanceNotification(
             source=self,
             sender=email_source,
-            subject=item.subject,
+            subject=item.subject or "",
             provider_type=provider_type,
             raw_payload=item.mime_content,
             date=str(item.datetime_created),
@@ -533,8 +537,8 @@ class GmailAPI(EmailSource):
 
     credentials_file: str
     account: str
-    service: Optional[Resource] = None
-    credentials: Optional[Union[service_account.Credentials, Credentials]] = Field(None, repr=False)
+    service: Any = Field(default=None, description="The `googleapiclient.discovery.Resource`, once it is built.")
+    credentials: Any = Field(default=None, repr=False)
 
     # The required scope for baseline functionality (add gmail.modify permission in extra_scopes to enable tagging)
     SCOPES: List[str] = ["https://www.googleapis.com/auth/gmail.readonly"]
@@ -564,22 +568,6 @@ class GmailAPI(EmailSource):
     def _authentication_logic(self):
         """Inner method to run the custom class validation logic."""
         self.load_credentials(force_refresh=True)
-
-    def extract_raw_payload(self, body: Dict, msg_id: str) -> bytes:
-        """Extracts the raw_payload from body or attachement."""
-        if "attachmentId" in body:
-            attachment = (
-                self.service.users()  # pylint: disable=no-member
-                .messages()
-                .attachments()
-                .get(userId=self.account, messageId=msg_id, id=body["attachmentId"])
-                .execute()
-            )
-            return base64.b64decode(attachment["data"])
-        if "data" in body:
-            return base64.urlsafe_b64decode(body["data"])
-
-        return b""
 
     @staticmethod
     def _execute_with_retries(request, job, retries=5, delay=1, backoff=2):
@@ -627,11 +615,7 @@ class GmailAPI(EmailSource):
 
         See data format:  https://developers.google.com/gmail/api/reference/rest/v1/users.messages#Message
         """
-        request = (
-            self.service.users()  # pylint: disable=no-member
-            .messages()
-            .get(userId=self.account, id=msg_id, format="raw")
-        )
+        request = self.service.users().messages().get(userId=self.account, id=msg_id, format="raw")  # pylint: disable=no-member
 
         received_email = self._execute_with_retries(request, job)
 
@@ -639,7 +623,7 @@ class GmailAPI(EmailSource):
         email_message = email.message_from_bytes(raw_email_string)
         return self.process_email(job, email_message, msg_id)
 
-    def _get_search_criteria(self, since_timestamp: datetime.datetime = None) -> str:
+    def _get_search_criteria(self, since_timestamp: Optional[datetime.datetime] = None) -> str:
         """Build "search" criteria to filter emails, from date of from sender."""
         search_criteria = ""
         if since_timestamp:
@@ -669,9 +653,12 @@ class GmailAPI(EmailSource):
             msg_id = str(msg_id.decode())
 
         try:
-            self.service.users().messages().modify(  # pylint: disable=no-member
-                userId=self.account, id=msg_id, body={"addLabelIds": [self.labels[tag.value]]}
-            ).execute()
+            request = (
+                self.service.users()  # pylint: disable=no-member
+                .messages()
+                .modify(userId=self.account, id=msg_id, body={"addLabelIds": [self.labels[tag.value]]})
+            )
+            self._execute_with_retries(request, job)
         except HttpError:
             job.logger.warning(
                 f"Error in applying tag '{tag.value}' ({self.labels[tag.value]}) to message {msg_id}:",
@@ -679,7 +666,7 @@ class GmailAPI(EmailSource):
             )
 
     def receive_notifications(
-        self, job: Job, since_timestamp: datetime.datetime = None
+        self, job: Job, since_timestamp: Optional[datetime.datetime] = None
     ) -> Iterable[MaintenanceNotification]:
         """Retrieve emails since an specific time, if provided."""
         self.load_credentials()
@@ -689,12 +676,10 @@ class GmailAPI(EmailSource):
 
         # messages.list() returns 100 emails at a time;
         # we need to loop with list_next() until we have all relevant messages
-        request = (
-            self.service.users().messages().list(userId=self.account, q=search_criteria)  # pylint: disable=no-member
-        )
-        msg_ids = []
+        request = self.service.users().messages().list(userId=self.account, q=search_criteria)  # pylint: disable=no-member
+        msg_ids: List[str] = []
         while request is not None:
-            response = request.execute()
+            response = self._execute_with_retries(request, job)
             msg_ids.extend(msg["id"] for msg in response.get("messages", []))
             request = self.service.users().messages().list_next(request, response)  # pylint: disable=no-member
 
@@ -773,11 +758,11 @@ def get_notifications(
     since: int,
 ) -> Iterable[MaintenanceNotification]:
     """Method to fetch notifications from multiple sources and return MaintenanceNotification objects."""
-    received_notifications = []
+    received_notifications: List[MaintenanceNotification] = []
 
     for notification_source in notification_sources:
         try:
-            since_date = datetime.datetime.fromtimestamp(since)
+            since_date = datetime.datetime.fromtimestamp(since, tz=datetime.timezone.utc)
             since_txt = since_date.strftime("%d-%b-%Y")
 
             try:

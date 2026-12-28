@@ -2,9 +2,9 @@
 """Location searching Job definition."""
 
 import collections
-from datetime import date
 
 from django.conf import settings
+from django.utils import timezone
 from nautobot.circuits.models import Circuit
 from nautobot.extras.jobs import Job
 
@@ -44,7 +44,7 @@ def get_locations_from_circuit(circuit: Circuit) -> set:
     """
     location_set: set = set()
     for term in [circuit.circuit_termination_a, circuit.circuit_termination_z]:
-        if term is not None and getattr(term, "provider_network") is None:
+        if term is not None and term.provider_network is None:
             location_set.add(term.location)
 
     return location_set
@@ -108,7 +108,7 @@ class FindLocationsWithMaintenanceOverlap(Job):
     def run(self):
         """Executes the Job."""
         # Query for all of the circuits maintenances that are on going in the future
-        today = date.today()
+        today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
         circuit_maintenances = CircuitMaintenance.objects.filter(start_time__gte=today).order_by("start_time")
 
         # Build a circuit mapper
@@ -137,7 +137,7 @@ class FindLocationsWithMaintenanceOverlap(Job):
                     if check_for_overlap(circuit_maint, other_circuit_maint):
                         overlapping_maintenance = True
                         if PLUGIN_SETTINGS.get("overlap_job_exclude_no_impact"):
-                            for circuit_impact in circuit_maint.circuitimpact_set:
+                            for circuit_impact in circuit_maint.circuitimpact_set.all():
                                 if circuit_impact.impact != "NO-IMPACT":
                                     break
                             else:

@@ -75,10 +75,9 @@ def metric_circuit_operational():
         values = []
         for _, attr in labels.items():
             try:
-                label_value = rgetattr(termination, attr)
-                values.append(label_value)
+                values.append(rgetattr(termination, attr))
             except AttributeError:
-                pass
+                values.append("")
 
         gauges.add_metric(
             values,

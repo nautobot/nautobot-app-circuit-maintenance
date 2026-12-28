@@ -5,6 +5,7 @@ The project is packaged with a light [development environment](dev_environment.m
 The project is following Network to Code software development guidelines and is leveraging the following:
 
 - Python linting and formatting: `pylint` and `ruff`.
+- Python type checking: `mypy`.
 - YAML linting is done with `yamllint`.
 - Django unit test to ensure the app is working properly.
 - Django Template linting: `djlint`
@@ -63,6 +64,7 @@ Testing standards include the following expectations:
 - Existing tests **must not be broken** by a pull request.
 - Pull requests that reduce overall test coverage may be requested to add additional tests before approval.
 - Tests are expected to pass locally and in CI before a pull request is merged.
+- The [guardrails](guardrails.md) check whole kinds of mistakes, and explain where a deliberate exception belongs.
 
 ### Backporting to Older Releases
 
